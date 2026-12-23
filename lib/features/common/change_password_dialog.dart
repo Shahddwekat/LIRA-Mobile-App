@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/firebase_providers.dart';
+import '../../core/l10n.dart';
 import 'ui.dart';
 
 /// Lets the signed-in user (therapist or patient) change their own password.
@@ -32,42 +33,51 @@ class _ChangePasswordDialogState extends ConsumerState<_ChangePasswordDialog> {
 
   Future<void> _save() async {
     if (!_form.currentState!.validate()) return;
+    final s = S.of(context);
     setState(() => _busy = true);
     try {
       await ref.read(authRepositoryProvider).changeMyPassword(current: _current.text, next: _next.text);
       if (!mounted) return;
       Navigator.pop(context);
-      showSnack(context, 'تم تغيير كلمة السر');
+      showSnack(context, s.passwordChanged);
     } catch (e) {
-      if (mounted) showSnack(context, '$e', error: true);
+      if (mounted) showSnack(context, s.error(e), error: true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-        title: const Text('تغيير كلمة السر'),
-        content: Form(
-          key: _form,
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            TextFormField(
-              controller: _current,
-              obscureText: true,
-              decoration: const InputDecoration(labelText: 'كلمة السر الحالية'),
-              validator: (v) => (v ?? '').isEmpty ? 'مطلوب' : null,
-            ),
-            TextFormField(
-              controller: _next,
-              obscureText: true,
-              decoration: const InputDecoration(labelText: 'كلمة السر الجديدة'),
-              validator: (v) => (v ?? '').length < 6 ? '6 أحرف على الأقل' : null,
-            ),
-          ]),
+  Widget build(BuildContext context) {
+    final s = S.of(context);
+    return AlertDialog(
+      title: Text(s.changePassword),
+      content: Form(
+        key: _form,
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextFormField(
+            controller: _current,
+            obscureText: true,
+            decoration: InputDecoration(labelText: s.currentPassword, prefixIcon: const Icon(Icons.lock_outline)),
+            validator: (v) => (v ?? '').isEmpty ? s.requiredField : null,
+          ),
+          const SizedBox(height: 12),
+          TextFormField(
+            controller: _next,
+            obscureText: true,
+            decoration: InputDecoration(labelText: s.newPassword, prefixIcon: const Icon(Icons.lock_reset)),
+            validator: (v) => (v ?? '').length < 6 ? s.min6 : null,
+          ),
+        ]),
+      ),
+      actions: [
+        TextButton(onPressed: _busy ? null : () => Navigator.pop(context), child: Text(s.cancel)),
+        FilledButton(
+          onPressed: _busy ? null : _save,
+          style: FilledButton.styleFrom(minimumSize: const Size(96, 44)),
+          child: Text(s.save),
         ),
-        actions: [
-          TextButton(onPressed: _busy ? null : () => Navigator.pop(context), child: const Text('إلغاء')),
-          FilledButton(onPressed: _busy ? null : _save, child: const Text('حفظ')),
-        ],
-      );
+      ],
+    );
+  }
 }

@@ -5,12 +5,6 @@ enum InjuredLeg { left, right, none }
 extension InjuredLegX on InjuredLeg {
   String get code => switch (this) { InjuredLeg.left => 'L', InjuredLeg.right => 'R', InjuredLeg.none => 'none' };
 
-  String get labelAr => switch (this) {
-        InjuredLeg.left => 'اليسرى',
-        InjuredLeg.right => 'اليمنى',
-        InjuredLeg.none => 'غير محددة',
-      };
-
   static InjuredLeg fromCode(String? c) => switch (c) {
         'L' => InjuredLeg.left,
         'R' => InjuredLeg.right,

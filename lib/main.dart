@@ -4,6 +4,8 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/firebase_providers.dart';
+import 'core/l10n.dart';
+import 'core/theme.dart';
 import 'features/auth/login_screen.dart';
 import 'features/common/ui.dart';
 import 'features/patient/patient_home_screen.dart';
@@ -21,36 +23,36 @@ Future<void> main() async {
   runApp(ProviderScope(child: LiraApp(firebaseError: firebaseError)));
 }
 
-class LiraApp extends StatelessWidget {
+class LiraApp extends ConsumerWidget {
   const LiraApp({super.key, this.firebaseError});
 
   final Object? firebaseError;
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
+  Widget build(BuildContext context, WidgetRef ref) => MaterialApp(
         title: 'LIRA',
         debugShowCheckedModeBanner: false,
-        // Arabic, right-to-left everywhere.
-        locale: const Locale('ar'),
+        // Arabic (right-to-left) or English (left-to-right), switchable in the app.
+        locale: ref.watch(localeProvider),
         supportedLocales: const [Locale('ar'), Locale('en')],
         localizationsDelegates: const [
           GlobalMaterialLocalizations.delegate,
           GlobalWidgetsLocalizations.delegate,
           GlobalCupertinoLocalizations.delegate,
         ],
-        theme: ThemeData(
-          useMaterial3: true,
-          colorSchemeSeed: Colors.teal,
-          scaffoldBackgroundColor: const Color(0xFFF6F5F1),
-        ),
-        home: firebaseError != null
-            ? Scaffold(
-                body: CenterMessage(
-                  icon: Icons.cloud_off,
-                  text: 'Firebase غير مُعدّ بعد.\n$firebaseError',
-                ),
-              )
-            : const AuthGate(),
+        theme: buildLiraTheme(),
+        home: firebaseError != null ? _FirebaseMissing(error: firebaseError!) : const AuthGate(),
+      );
+}
+
+class _FirebaseMissing extends StatelessWidget {
+  const _FirebaseMissing({required this.error});
+
+  final Object error;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        body: CenterMessage(icon: Icons.cloud_off, text: '${S.of(context).firebaseNotConfigured}\n$error'),
       );
 }
 
@@ -60,6 +62,7 @@ class AuthGate extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final s = S.of(context);
     final auth = ref.watch(authStateProvider);
     if (auth.isLoading) return const _Loading();
     if (auth.valueOrNull == null) return const LoginScreen();
@@ -67,10 +70,10 @@ class AuthGate extends ConsumerWidget {
     final profile = ref.watch(currentUserProvider);
     return profile.when(
       loading: () => const _Loading(),
-      error: (e, _) => _ProfileProblem(text: 'تعذّر تحميل الحساب\n$e'),
+      error: (e, _) => _ProfileProblem(text: '${s.couldNotLoadAccount}\n${s.error(e)}'),
       data: (user) {
         // Right after a therapist signs up, the profile takes a moment to appear.
-        if (user == null) return const _ProfileProblem(text: 'جاري تجهيز الحساب...', waiting: true);
+        if (user == null) return _ProfileProblem(text: s.preparingAccount, waiting: true);
         return user.isTherapist
             ? const PatientsListScreen()
             : PatientHomeScreen(patientId: user.uid);
@@ -83,7 +86,9 @@ class _Loading extends StatelessWidget {
   const _Loading();
 
   @override
-  Widget build(BuildContext context) => const Scaffold(body: Center(child: CircularProgressIndicator()));
+  Widget build(BuildContext context) => const Scaffold(
+        body: Center(child: CircularProgressIndicator(color: LiraColors.green)),
+      );
 }
 
 class _ProfileProblem extends ConsumerWidget {
@@ -99,7 +104,7 @@ class _ProfileProblem extends ConsumerWidget {
           text: text,
           action: TextButton(
             onPressed: () => ref.read(authRepositoryProvider).signOut(),
-            child: const Text('تسجيل الخروج'),
+            child: Text(S.of(context).signOut),
           ),
         ),
       );

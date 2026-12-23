@@ -2,62 +2,68 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/firebase_providers.dart';
+import '../../core/l10n.dart';
+import '../../core/theme.dart';
 import '../../data/models/patient.dart';
 import '../common/ui.dart';
 import '../patient/sessions_list.dart';
 import 'patient_form_screen.dart';
 
-/// Therapist view of one patient: info, rehab plan, notes, sessions.
+/// Therapist view of one patient: plan, info, notes, sessions.
 class PatientDetailScreen extends ConsumerWidget {
   const PatientDetailScreen({super.key, required this.patientId});
 
   final String patientId;
 
   Future<void> _toggleArchive(BuildContext context, WidgetRef ref, Patient p) async {
+    final s = S.of(context);
     final archive = p.active;
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(archive ? 'أرشفة المريض؟' : 'إرجاع المريض؟'),
-        content: Text(archive
-            ? 'رح يختفي ${p.name} من القائمة الرئيسية، وبتضل كل بياناته محفوظة. بتقدر ترجعه بأي وقت.'
-            : 'رح يرجع ${p.name} لقائمة المرضى النشطين.'),
+        title: Text(archive ? s.archiveQ : s.unarchiveQ),
+        content: Text(archive ? s.archiveBody(p.name) : s.unarchiveBody(p.name)),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(archive ? 'أرشفة' : 'إرجاع')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(s.cancel)),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: FilledButton.styleFrom(minimumSize: const Size(96, 44)),
+            child: Text(archive ? s.archive : s.restore),
+          ),
         ],
       ),
     );
     if (ok != true) return;
     try {
       await ref.read(patientRepositoryProvider).setActive(p.id, !archive);
-      if (context.mounted) showSnack(context, archive ? 'تمت الأرشفة' : 'تم إرجاع المريض');
+      if (context.mounted) showSnack(context, archive ? s.archivedDone : s.restoredDone);
     } catch (e) {
-      if (context.mounted) showSnack(context, 'تعذّر الحفظ: $e', error: true);
+      if (context.mounted) showSnack(context, '${s.couldNotSave}: ${s.error(e)}', error: true);
     }
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final s = S.of(context);
     final async = ref.watch(patientProvider(patientId));
     return async.when(
       loading: () => Scaffold(appBar: AppBar(), body: const Center(child: CircularProgressIndicator())),
-      error: (e, _) => Scaffold(appBar: AppBar(), body: CenterMessage(icon: Icons.error_outline, text: '$e')),
+      error: (e, _) => Scaffold(appBar: AppBar(), body: CenterMessage(icon: Icons.error_outline, text: s.error(e))),
       data: (p) {
         if (p == null) {
           return Scaffold(
             appBar: AppBar(),
-            body: const CenterMessage(icon: Icons.person_off_outlined, text: 'المريض غير موجود'),
+            body: CenterMessage(icon: Icons.person_off_outlined, text: s.patientNotFound),
           );
         }
         final weeks = p.weeksSinceSurgery;
         return Scaffold(
           appBar: AppBar(
-            title: Text(p.name),
             actions: [
-              IconButton(
-                tooltip: 'تعديل',
-                icon: const Icon(Icons.edit_outlined),
+              IconButton.filledTonal(
+                tooltip: s.edit,
+                style: IconButton.styleFrom(backgroundColor: Colors.white),
+                icon: const Icon(Icons.edit_outlined, color: LiraColors.green),
                 onPressed: () => Navigator.push(
                   context,
                   MaterialPageRoute(builder: (_) => PatientFormScreen(existing: p)),
@@ -68,44 +74,98 @@ class PatientDetailScreen extends ConsumerWidget {
                   if (v == 'archive') _toggleArchive(context, ref, p);
                 },
                 itemBuilder: (_) => [
-                  PopupMenuItem(value: 'archive', child: Text(p.active ? 'أرشفة المريض' : 'إرجاع من الأرشيف')),
+                  PopupMenuItem(
+                    value: 'archive',
+                    child: ListTile(
+                      leading: Icon(p.active ? Icons.archive_outlined : Icons.unarchive_outlined),
+                      title: Text(p.active ? s.archivePatient : s.unarchivePatient),
+                    ),
+                  ),
                 ],
               ),
             ],
           ),
-          body: ListView(padding: const EdgeInsets.all(16), children: [
+          body: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
             if (!p.active)
-              Card(
-                color: Colors.grey.shade200,
-                child: const ListTile(leading: Icon(Icons.archive_outlined), title: Text('هذا المريض مؤرشف')),
+              Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(color: LiraColors.sageLight, borderRadius: BorderRadius.circular(16)),
+                child: Row(children: [
+                  const Icon(Icons.archive_outlined, color: LiraColors.green),
+                  const SizedBox(width: 10),
+                  Text(s.patientArchivedBanner, style: const TextStyle(color: LiraColors.greenDark)),
+                ]),
               ),
-            SectionCard(
-              title: 'خطة التأهيل',
-              trailing: InjuredLegChip(p.injuredLeg),
+
+            // ---- hero: name + plan ----
+            HeroCard(
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                TargetSplitBar(targetLeftPct: p.targetLeftPct, tolerancePct: p.tolerancePct),
-                const SizedBox(height: 12),
-                InfoRow('الهدف على الرجل المصابة',
-                    p.injuredLeg == InjuredLeg.none ? '50 / 50' : '${p.targetPct}%'),
-                InfoRow('تاريخ العملية', formatDate(p.surgeryDate)),
-                if (weeks != null) InfoRow('منذ العملية', '$weeks أسبوع'),
+                Row(children: [
+                  NameAvatar(p.name, size: 52),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(p.name,
+                          style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: Colors.white)),
+                      Text('@${p.username}',
+                          textDirection: TextDirection.ltr,
+                          style: TextStyle(color: Colors.white.withAlpha(190))),
+                    ]),
+                  ),
+                ]),
+                const SizedBox(height: 14),
+                Align(alignment: AlignmentDirectional.centerStart, child: InjuredLegChip(p.injuredLeg, onDark: true)),
+                const SizedBox(height: 18),
+                TargetSplitBar(targetLeftPct: p.targetLeftPct, tolerancePct: p.tolerancePct, onDark: true),
+                if (weeks != null) ...[
+                  const SizedBox(height: 16),
+                  Row(children: [
+                    Expanded(
+                      child: StatTile(
+                        onDark: true,
+                        icon: Icons.event_available_outlined,
+                        value: '$weeks',
+                        label: s.weeksLabel,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: StatTile(
+                        onDark: true,
+                        icon: Icons.flag_outlined,
+                        value: p.injuredLeg == InjuredLeg.none ? '50%' : '${p.targetPct}%',
+                        label: s.targetOnInjured,
+                      ),
+                    ),
+                  ]),
+                ],
               ]),
             ),
+            const SizedBox(height: 14),
+
             SectionCard(
-              title: 'البيانات الشخصية',
+              title: s.personalInfo,
+              icon: Icons.badge_outlined,
               child: Column(children: [
-                InfoRow('اسم المستخدم', p.username),
-                InfoRow('العمر', p.age?.toString() ?? '—'),
-                InfoRow('الهاتف', (p.phone ?? '').isEmpty ? '—' : p.phone!),
-                InfoRow('تاريخ الإضافة', formatDate(p.createdAt)),
-                InfoRow('آخر تعديل', formatDate(p.updatedAt)),
+                InfoRow(s.username, p.username, ltrValue: true),
+                InfoRow(s.age, p.age?.toString() ?? s.dash),
+                InfoRow(s.phone, (p.phone ?? '').isEmpty ? s.dash : p.phone!, ltrValue: true),
+                InfoRow(s.surgeryDate, formatDate(p.surgeryDate)),
+                if (weeks != null) InfoRow(s.sinceSurgery, s.weeks(weeks)),
+                InfoRow(s.dateAdded, formatDate(p.createdAt)),
+                InfoRow(s.lastEdited, formatDate(p.updatedAt)),
               ]),
             ),
             SectionCard(
-              title: 'ملاحظات المعالج',
-              child: Text(p.notes.isEmpty ? 'لا توجد ملاحظات' : p.notes),
+              title: s.therapistNotes,
+              icon: Icons.sticky_note_2_outlined,
+              child: Text(
+                p.notes.isEmpty ? s.noNotes : p.notes,
+                style: TextStyle(color: p.notes.isEmpty ? LiraColors.muted : LiraColors.greenDark, height: 1.5),
+              ),
             ),
-            SectionCard(title: 'الجلسات', child: SessionsList(patientId: p.id)),
+            SectionCard(title: s.sessions, icon: Icons.timeline, child: SessionsList(patientId: p.id)),
           ]),
         );
       },

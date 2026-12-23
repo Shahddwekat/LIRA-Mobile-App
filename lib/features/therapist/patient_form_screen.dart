@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/firebase_providers.dart';
+import '../../core/l10n.dart';
+import '../../core/theme.dart';
 import '../../data/models/patient.dart';
 import '../../data/repositories/auth_repository.dart';
 import '../common/ui.dart';
@@ -88,19 +90,21 @@ class _PatientFormScreenState extends ConsumerState<PatientFormScreen> {
   }
 
   Future<void> _pickSurgeryDate() async {
+    final s = S.of(context);
     final now = DateTime.now();
     final d = await showDatePicker(
       context: context,
       initialDate: _surgery ?? now,
       firstDate: DateTime(now.year - 5),
       lastDate: now.add(const Duration(days: 180)),
-      helpText: 'تاريخ العملية',
+      helpText: s.surgeryDate,
     );
     if (d != null) setState(() => _surgery = d);
   }
 
   Future<void> _save() async {
     if (!_form.currentState!.validate()) return;
+    final s = S.of(context);
     setState(() => _busy = true);
     try {
       if (_isNew) {
@@ -117,11 +121,11 @@ class _PatientFormScreenState extends ConsumerState<PatientFormScreen> {
       } else {
         await ref.read(patientRepositoryProvider).updatePatient(_buildPatient());
         if (!mounted) return;
-        showSnack(context, 'تم الحفظ');
+        showSnack(context, s.saved);
         Navigator.pop(context);
       }
     } catch (e) {
-      if (mounted) showSnack(context, '${AuthFailure.from(e)}', error: true);
+      if (mounted) showSnack(context, s.error(e), error: true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -129,30 +133,45 @@ class _PatientFormScreenState extends ConsumerState<PatientFormScreen> {
 
   /// After creating the account, show what to give the patient.
   Future<void> _showCredentials() {
+    final s = S.of(context);
     final uname = AuthRepository.normalizeUsername(_username.text);
-    final text = 'حسابك على تطبيق LIRA\nاسم المستخدم: $uname\nكلمة السر: ${_password.text}';
+    final text = s.credentialsText(uname, _password.text);
     return showDialog(
       context: context,
       barrierDismissible: false,
       builder: (ctx) => AlertDialog(
-        icon: const Icon(Icons.check_circle, color: Colors.green, size: 40),
-        title: const Text('تم إنشاء حساب المريض'),
+        icon: Container(
+          padding: const EdgeInsets.all(12),
+          decoration: const BoxDecoration(color: LiraColors.sageLight, shape: BoxShape.circle),
+          child: const Icon(Icons.check_rounded, color: LiraColors.green, size: 32),
+        ),
+        title: Text(s.patientCreated),
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          const Text('أعطِ المريض بيانات الدخول هاي. ما رح تقدر تشوف كلمة السر مرة ثانية.'),
+          Text(s.giveCredentials, style: const TextStyle(color: LiraColors.muted)),
           const SizedBox(height: 16),
-          InfoRow('اسم المستخدم', uname),
-          InfoRow('كلمة السر', _password.text),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+            decoration: BoxDecoration(color: LiraColors.mint, borderRadius: BorderRadius.circular(16)),
+            child: Column(children: [
+              InfoRow(s.username, uname, ltrValue: true),
+              InfoRow(s.password, _password.text, ltrValue: true),
+            ]),
+          ),
         ]),
         actions: [
           TextButton.icon(
             onPressed: () {
               Clipboard.setData(ClipboardData(text: text));
-              showSnack(ctx, 'تم النسخ');
+              showSnack(ctx, s.copied);
             },
-            icon: const Icon(Icons.copy),
-            label: const Text('نسخ'),
+            icon: const Icon(Icons.copy_rounded),
+            label: Text(s.copy),
           ),
-          FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('تم')),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx),
+            style: FilledButton.styleFrom(minimumSize: const Size(96, 44)),
+            child: Text(s.done),
+          ),
         ],
       ),
     );
@@ -160,7 +179,7 @@ class _PatientFormScreenState extends ConsumerState<PatientFormScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    final s = S.of(context);
     const gap = SizedBox(height: 12);
     final targetLeft = switch (_leg) {
       InjuredLeg.left => _target,
@@ -169,17 +188,18 @@ class _PatientFormScreenState extends ConsumerState<PatientFormScreen> {
     };
 
     return Scaffold(
-      appBar: AppBar(title: Text(_isNew ? 'مريض جديد' : 'تعديل بيانات المريض')),
+      appBar: AppBar(title: Text(_isNew ? s.newPatient : s.editPatient)),
       body: Form(
         key: _form,
-        child: ListView(padding: const EdgeInsets.all(16), children: [
+        child: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
           SectionCard(
-            title: 'البيانات الشخصية',
+            title: s.personalInfo,
+            icon: Icons.person_outline,
             child: Column(children: [
               TextFormField(
                 controller: _name,
-                decoration: const InputDecoration(labelText: 'الاسم الكامل *', border: OutlineInputBorder()),
-                validator: (v) => (v ?? '').trim().length < 2 ? 'اكتب اسم المريض' : null,
+                decoration: InputDecoration(labelText: s.fullNameRequired),
+                validator: (v) => (v ?? '').trim().length < 2 ? s.typePatientName : null,
               ),
               gap,
               Row(children: [
@@ -188,11 +208,11 @@ class _PatientFormScreenState extends ConsumerState<PatientFormScreen> {
                     controller: _age,
                     keyboardType: TextInputType.number,
                     inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                    decoration: const InputDecoration(labelText: 'العمر', border: OutlineInputBorder()),
+                    decoration: InputDecoration(labelText: s.age),
                     validator: (v) {
                       if ((v ?? '').isEmpty) return null;
                       final n = int.tryParse(v!);
-                      return n == null || n < 5 || n > 110 ? 'عمر غير صحيح' : null;
+                      return n == null || n < 5 || n > 110 ? s.invalidAge : null;
                     },
                   ),
                 ),
@@ -203,7 +223,7 @@ class _PatientFormScreenState extends ConsumerState<PatientFormScreen> {
                     controller: _phone,
                     keyboardType: TextInputType.phone,
                     textDirection: TextDirection.ltr,
-                    decoration: const InputDecoration(labelText: 'رقم الهاتف', border: OutlineInputBorder()),
+                    decoration: InputDecoration(labelText: s.phone),
                   ),
                 ),
               ]),
@@ -211,67 +231,66 @@ class _PatientFormScreenState extends ConsumerState<PatientFormScreen> {
           ),
           if (_isNew)
             SectionCard(
-              title: 'بيانات الدخول للمريض',
+              title: s.loginDetails,
+              icon: Icons.key_outlined,
               child: Column(children: [
                 TextFormField(
                   controller: _username,
                   textDirection: TextDirection.ltr,
                   autocorrect: false,
-                  decoration: const InputDecoration(
-                    labelText: 'اسم المستخدم *',
-                    helperText: 'أحرف إنجليزية صغيرة وأرقام، مثلاً ahmad.k',
-                    border: OutlineInputBorder(),
+                  decoration: InputDecoration(
+                    labelText: s.usernameRequired,
+                    helperText: s.usernameHelp,
+                    prefixIcon: const Icon(Icons.alternate_email),
                   ),
-                  validator: (v) => AuthRepository.isValidUsername(v ?? '')
-                      ? null
-                      : '3–30 حرف: a-z أو 0-9 أو . _ -',
+                  validator: (v) => AuthRepository.isValidUsername(v ?? '') ? null : s.usernameRule,
                 ),
                 gap,
                 TextFormField(
                   controller: _password,
                   textDirection: TextDirection.ltr,
                   decoration: InputDecoration(
-                    labelText: 'كلمة سر مؤقتة *',
-                    helperText: 'المريض بيقدر يغيّرها من التطبيق',
-                    border: const OutlineInputBorder(),
+                    labelText: s.tempPassword,
+                    helperText: s.tempPasswordHelp,
+                    prefixIcon: const Icon(Icons.lock_outline),
                     suffixIcon: IconButton(
-                      tooltip: 'توليد كلمة سر',
-                      icon: const Icon(Icons.refresh),
+                      tooltip: s.generatePassword,
+                      icon: const Icon(Icons.refresh_rounded),
                       onPressed: () => setState(() => _password.text = _generatePassword()),
                     ),
                   ),
-                  validator: (v) => (v ?? '').length < 6 ? '6 أحرف على الأقل' : null,
+                  validator: (v) => (v ?? '').length < 6 ? s.min6 : null,
                 ),
               ]),
             ),
           SectionCard(
-            title: 'الإصابة وخطة التأهيل',
+            title: s.rehabPlan,
+            icon: Icons.healing_outlined,
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Text('الرجل المصابة', style: TextStyle(color: muted)),
-              const SizedBox(height: 6),
+              Text(s.injuredLeg, style: const TextStyle(color: LiraColors.muted)),
+              const SizedBox(height: 8),
               SegmentedButton<InjuredLeg>(
-                segments: const [
-                  ButtonSegment(value: InjuredLeg.left, label: Text('اليسرى')),
-                  ButtonSegment(value: InjuredLeg.right, label: Text('اليمنى')),
-                  ButtonSegment(value: InjuredLeg.none, label: Text('غير محددة')),
+                showSelectedIcon: false,
+                segments: [
+                  ButtonSegment(value: InjuredLeg.left, label: Text(s.leg(InjuredLeg.left))),
+                  ButtonSegment(value: InjuredLeg.right, label: Text(s.leg(InjuredLeg.right))),
+                  ButtonSegment(value: InjuredLeg.none, label: Text(s.leg(InjuredLeg.none))),
                 ],
                 selected: {_leg},
-                onSelectionChanged: (s) => setState(() => _leg = s.first),
+                onSelectionChanged: (v) => setState(() => _leg = v.first),
               ),
               gap,
               OutlinedButton.icon(
                 onPressed: _pickSurgeryDate,
-                icon: const Icon(Icons.event),
-                label: Text(_surgery == null ? 'تاريخ العملية (اختياري)' : 'تاريخ العملية: ${formatDate(_surgery)}'),
+                icon: const Icon(Icons.event_outlined),
+                label: Text(_surgery == null ? s.surgeryDateOptional : s.surgeryDateValue(formatDate(_surgery))),
               ),
               if (_surgery != null)
-                TextButton(onPressed: () => setState(() => _surgery = null), child: const Text('إزالة التاريخ')),
-              gap,
+                TextButton(onPressed: () => setState(() => _surgery = null), child: Text(s.removeDate)),
+              const SizedBox(height: 16),
               Text(
-                _leg == InjuredLeg.none
-                    ? 'الهدف: 50 / 50 (اختر الرجل المصابة لتغييره)'
-                    : 'الهدف: $_target% من الوزن على الرجل المصابة',
-                style: TextStyle(color: muted),
+                _leg == InjuredLeg.none ? s.targetNoneHint : s.targetHint(_target),
+                style: const TextStyle(color: LiraColors.muted),
               ),
               Slider(
                 value: _target.toDouble(),
@@ -281,41 +300,46 @@ class _PatientFormScreenState extends ConsumerState<PatientFormScreen> {
                 label: '$_target%',
                 onChanged: _leg == InjuredLeg.none ? null : (v) => setState(() => _target = v.round()),
               ),
-              Text('المسموح حول الهدف', style: TextStyle(color: muted)),
-              const SizedBox(height: 6),
+              Text(s.allowedAround, style: const TextStyle(color: LiraColors.muted)),
+              const SizedBox(height: 8),
               SegmentedButton<int>(
+                showSelectedIcon: false,
                 segments: const [
                   ButtonSegment(value: 5, label: Text('±5%')),
                   ButtonSegment(value: 10, label: Text('±10%')),
                 ],
                 selected: {_tol},
-                onSelectionChanged: (s) => setState(() => _tol = s.first),
+                onSelectionChanged: (v) => setState(() => _tol = v.first),
               ),
-              const SizedBox(height: 16),
-              TargetSplitBar(targetLeftPct: targetLeft, tolerancePct: _tol),
+              const SizedBox(height: 18),
+              // Live preview of the plan, same look the patient sees.
+              HeroCard(
+                padding: const EdgeInsets.all(16),
+                child: TargetSplitBar(targetLeftPct: targetLeft, tolerancePct: _tol, onDark: true),
+              ),
             ]),
           ),
           SectionCard(
-            title: 'ملاحظات المعالج',
+            title: s.therapistNotes,
+            icon: Icons.sticky_note_2_outlined,
             child: TextFormField(
               controller: _notes,
               minLines: 3,
               maxLines: 8,
-              decoration: const InputDecoration(
-                hintText: 'نوع العملية، القيود، ملاحظات من الجلسات...',
-                border: OutlineInputBorder(),
-              ),
+              decoration: InputDecoration(hintText: s.notesHint, fillColor: LiraColors.mint),
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 4),
           FilledButton(
             onPressed: _busy ? null : _save,
-            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
             child: _busy
-                ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5))
-                : Text(_isNew ? 'إنشاء حساب المريض' : 'حفظ التعديلات'),
+                ? const SizedBox(
+                    width: 22,
+                    height: 22,
+                    child: CircularProgressIndicator(strokeWidth: 2.5, color: LiraColors.onPeach),
+                  )
+                : Text(_isNew ? s.createPatient : s.saveChanges),
           ),
-          const SizedBox(height: 24),
         ]),
       ),
     );

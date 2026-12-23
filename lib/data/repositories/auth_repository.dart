@@ -4,31 +4,35 @@ import 'package:firebase_core/firebase_core.dart';
 
 import '../models/patient.dart';
 
-/// Turns Firebase error codes into Arabic messages the user understands.
+/// An error with a short code. The screen turns the code into Arabic or
+/// English text (see S.error in core/l10n.dart).
 class AuthFailure implements Exception {
-  AuthFailure(this.message);
-  final String message;
+  AuthFailure(this.code, [this.detail]);
+
+  final String code;
+  final String? detail;
+
   @override
-  String toString() => message;
+  String toString() => detail == null ? code : '$code: $detail';
 
   factory AuthFailure.from(Object e) {
     if (e is AuthFailure) return e;
     if (e is FirebaseAuthException) {
       return AuthFailure(switch (e.code) {
-        'invalid-email' => 'صيغة الإيميل غير صحيحة',
-        'user-disabled' => 'هذا الحساب موقوف',
-        'user-not-found' || 'wrong-password' || 'invalid-credential' => 'اسم المستخدم أو كلمة السر غير صحيحة',
-        'email-already-in-use' => 'هذا الحساب موجود مسبقاً',
-        'weak-password' => 'كلمة السر ضعيفة (6 أحرف على الأقل)',
-        'network-request-failed' => 'لا يوجد اتصال بالإنترنت',
-        'too-many-requests' => 'محاولات كثيرة، جرّب بعد قليل',
-        _ => 'حدث خطأ: ${e.code}',
-      });
+        'invalid-email' => 'invalid-email',
+        'user-disabled' => 'user-disabled',
+        'user-not-found' || 'wrong-password' || 'invalid-credential' => 'wrong-credentials',
+        'email-already-in-use' => 'already-exists',
+        'weak-password' => 'weak-password',
+        'network-request-failed' => 'network',
+        'too-many-requests' => 'too-many-requests',
+        _ => 'unknown',
+      }, e.code);
     }
-    if (e is FirebaseException && e.code == 'permission-denied') {
-      return AuthFailure('ليس لديك صلاحية لهذه العملية');
+    if (e is FirebaseException) {
+      return AuthFailure(e.code == 'permission-denied' ? 'permission-denied' : 'unknown', e.code);
     }
-    return AuthFailure('حدث خطأ غير متوقع: $e');
+    return AuthFailure('unknown', '$e');
   }
 }
 
@@ -62,7 +66,7 @@ class AuthRepository {
   }
 
   Future<void> signInPatient({required String username, required String password}) async {
-    if (!isValidUsername(username)) throw AuthFailure('اسم المستخدم غير صحيح');
+    if (!isValidUsername(username)) throw AuthFailure('invalid-username');
     try {
       await _auth.signInWithEmailAndPassword(email: patientEmail(username), password: password);
     } catch (e) {
@@ -77,7 +81,7 @@ class AuthRepository {
     required String password,
   }) async {
     if (email.trim().toLowerCase().endsWith('@$patientEmailDomain')) {
-      throw AuthFailure('لا يمكن استخدام هذا الإيميل');
+      throw AuthFailure('reserved-email');
     }
     try {
       final cred = await _auth.createUserWithEmailAndPassword(email: email.trim(), password: password);
@@ -105,9 +109,9 @@ class AuthRepository {
     required Patient data,
   }) async {
     final therapist = _auth.currentUser;
-    if (therapist == null) throw AuthFailure('سجّل الدخول كمعالج أولاً');
+    if (therapist == null) throw AuthFailure('not-signed-in');
     if (!isValidUsername(username)) {
-      throw AuthFailure('اسم المستخدم: 3–30 حرف إنجليزي صغير أو أرقام أو . _ -');
+      throw AuthFailure('invalid-username');
     }
     final uname = normalizeUsername(username);
 
@@ -157,7 +161,7 @@ class AuthRepository {
     try {
       return await auth.createUserWithEmailAndPassword(email: patientEmail(uname), password: password);
     } on FirebaseAuthException catch (e) {
-      if (e.code == 'email-already-in-use') throw AuthFailure('اسم المستخدم "$uname" مستخدم، اختر اسماً آخر');
+      if (e.code == 'email-already-in-use') throw AuthFailure('username-taken', uname);
       rethrow;
     }
   }
@@ -173,7 +177,7 @@ class AuthRepository {
   /// Any signed-in user can change their own password (needs the current one).
   Future<void> changeMyPassword({required String current, required String next}) async {
     final user = _auth.currentUser;
-    if (user == null || user.email == null) throw AuthFailure('سجّل الدخول أولاً');
+    if (user == null || user.email == null) throw AuthFailure('not-signed-in');
     try {
       await user.reauthenticateWithCredential(
         EmailAuthProvider.credential(email: user.email!, password: current),

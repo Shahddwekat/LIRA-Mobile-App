@@ -36,18 +36,29 @@ final currentUserProvider = StreamProvider<AppUser?>((ref) {
       .map((d) => d.exists ? AppUser.fromDoc(d) : null);
 });
 
+/// Uid of whoever is signed in right now (null = signed out).
+/// Every data provider below watches this, so when the account changes
+/// (sign out, then sign in as someone else) they all re-read from scratch
+/// instead of keeping an old result or an old "permission denied" error.
+final _signedInUidProvider = Provider<String?>(
+  (ref) => ref.watch(authStateProvider).valueOrNull?.uid,
+);
+
 /// Therapist: list of their patients.
-final myPatientsProvider = StreamProvider<List<Patient>>((ref) {
+final myPatientsProvider = StreamProvider.autoDispose<List<Patient>>((ref) {
   final me = ref.watch(currentUserProvider).valueOrNull;
   if (me == null || !me.isTherapist) return Stream.value(const []);
   return ref.watch(patientRepositoryProvider).watchTherapistPatients(me.uid);
 });
 
 /// One patient (therapist viewing a patient, or a patient viewing themselves).
-final patientProvider = StreamProvider.family<Patient?, String>(
-  (ref, id) => ref.watch(patientRepositoryProvider).watchPatient(id),
-);
+final patientProvider = StreamProvider.autoDispose.family<Patient?, String>((ref, id) {
+  if (ref.watch(_signedInUidProvider) == null) return Stream.value(null);
+  return ref.watch(patientRepositoryProvider).watchPatient(id);
+});
 
-final patientSessionsProvider = StreamProvider.family<List<Map<String, dynamic>>, String>(
-  (ref, id) => ref.watch(patientRepositoryProvider).watchSessions(id),
-);
+final patientSessionsProvider =
+    StreamProvider.autoDispose.family<List<Map<String, dynamic>>, String>((ref, id) {
+  if (ref.watch(_signedInUidProvider) == null) return Stream.value(const []);
+  return ref.watch(patientRepositoryProvider).watchSessions(id);
+});

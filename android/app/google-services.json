@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "394110543079",
+    "project_id": "lira-rehab",
+    "storage_bucket": "lira-rehab.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:394110543079:android:8033bf4d5aadc354d66e42",
+        "android_client_info": {
+          "package_name": "com.example.lira_app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDq42VlEFhrc9ovuSRIDOl9b4dagYPZLnk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -1,82 +1,106 @@
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'data/models/session_models.dart';
-import 'features/session/session_controller.dart';
+import 'core/firebase_providers.dart';
+import 'features/auth/login_screen.dart';
+import 'features/common/ui.dart';
+import 'features/patient/patient_home_screen.dart';
+import 'features/therapist/patients_list_screen.dart';
+import 'firebase_options.dart';
 
-void main() => runApp(const ProviderScope(child: LiraApp()));
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  Object? firebaseError;
+  try {
+    await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  } catch (e) {
+    firebaseError = e;
+  }
+  runApp(ProviderScope(child: LiraApp(firebaseError: firebaseError)));
+}
 
 class LiraApp extends StatelessWidget {
-  const LiraApp({super.key});
+  const LiraApp({super.key, this.firebaseError});
+
+  final Object? firebaseError;
 
   @override
   Widget build(BuildContext context) => MaterialApp(
         title: 'LIRA',
-        theme: ThemeData(useMaterial3: true, colorSchemeSeed: Colors.teal),
-        home: const DebugSessionScreen(),
+        debugShowCheckedModeBanner: false,
+        // Arabic, right-to-left everywhere.
+        locale: const Locale('ar'),
+        supportedLocales: const [Locale('ar'), Locale('en')],
+        localizationsDelegates: const [
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        theme: ThemeData(
+          useMaterial3: true,
+          colorSchemeSeed: Colors.teal,
+          scaffoldBackgroundColor: const Color(0xFFF6F5F1),
+        ),
+        home: firebaseError != null
+            ? Scaffold(
+                body: CenterMessage(
+                  icon: Icons.cloud_off,
+                  text: 'Firebase غير مُعدّ بعد.\n$firebaseError',
+                ),
+              )
+            : const AuthGate(),
       );
 }
 
-class DebugSessionScreen extends ConsumerWidget {
-  const DebugSessionScreen({super.key});
-
-  static const _config =
-      SessionConfig(romMinDeg: 10, romMaxDeg: 60, assistPct: 40, targetReps: 10);
+/// Decides which home to show: login, therapist, or patient.
+class AuthGate extends ConsumerWidget {
+  const AuthGate({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final s = ref.watch(sessionControllerProvider);
-    final ctrl = ref.read(sessionControllerProvider.notifier);
-    final r = s.latest;
-    String pct(double? v) => v == null ? '—' : '${v.toStringAsFixed(1)}%';
+    final auth = ref.watch(authStateProvider);
+    if (auth.isLoading) return const _Loading();
+    if (auth.valueOrNull == null) return const LoginScreen();
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('LIRA debug')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Text('Connection: ${s.connection.name}'),
-          Text('Session: ${s.status.name}'),
-          if (s.error != null)
-            Text(s.error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
-          const Divider(),
-          Text('Angle: ${r?.angleDeg.toStringAsFixed(1) ?? '—'}°'),
-          Text('Force: ${r?.forceN.toStringAsFixed(1) ?? '—'} N'),
-          Text('Reps: ${r?.reps ?? 0} / ${_config.targetReps}'),
-          Text('Left ${pct(r?.leftPct)}   Right ${pct(r?.rightPct)}'),
-          if (r?.leftPct != null)
-            Text('Left + Right = ${(r!.leftPct! + r.rightPct!).toStringAsFixed(1)}'),
-          Text('Front ${pct(r?.frontPct)}   Back ${pct(r?.backPct)}'),
-          Text('Elapsed: ${s.elapsed.inSeconds}s'),
-          if (s.summary != null) ...[
-            const Divider(),
-            Text('Summary: ${s.summary!.reps} reps, '
-                'max ${s.summary!.maxAngleDeg.toStringAsFixed(1)}°, '
-                'peak ${s.summary!.peakForceN.toStringAsFixed(0)} N, '
-                'avg left ${pct(s.summary!.avgLeftPct)}'),
-          ],
-          const SizedBox(height: 24),
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            FilledButton(
-              onPressed: s.canStart ? () => ctrl.start(_config) : null,
-              child: const Text('Start'),
-            ),
-            OutlinedButton(
-              onPressed: s.status == SessionStatus.running ? ctrl.stop : null,
-              child: const Text('Stop'),
-            ),
-            FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: Colors.red),
-              onPressed: ctrl.estop,
-              child: const Text('E-STOP'),
-            ),
-            TextButton(
-              onPressed: s.isActive ? null : ctrl.reset,
-              child: const Text('Reset'),
-            ),
-          ]),
-        ],
-      ),
+    final profile = ref.watch(currentUserProvider);
+    return profile.when(
+      loading: () => const _Loading(),
+      error: (e, _) => _ProfileProblem(text: 'تعذّر تحميل الحساب\n$e'),
+      data: (user) {
+        // Right after a therapist signs up, the profile takes a moment to appear.
+        if (user == null) return const _ProfileProblem(text: 'جاري تجهيز الحساب...', waiting: true);
+        return user.isTherapist
+            ? const PatientsListScreen()
+            : PatientHomeScreen(patientId: user.uid);
+      },
     );
   }
+}
+
+class _Loading extends StatelessWidget {
+  const _Loading();
+
+  @override
+  Widget build(BuildContext context) => const Scaffold(body: Center(child: CircularProgressIndicator()));
+}
+
+class _ProfileProblem extends ConsumerWidget {
+  const _ProfileProblem({required this.text, this.waiting = false});
+
+  final String text;
+  final bool waiting;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Scaffold(
+        body: CenterMessage(
+          icon: waiting ? Icons.hourglass_top : Icons.error_outline,
+          text: text,
+          action: TextButton(
+            onPressed: () => ref.read(authRepositoryProvider).signOut(),
+            child: const Text('تسجيل الخروج'),
+          ),
+        ),
+      );
 }

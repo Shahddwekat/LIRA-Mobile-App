@@ -1,30 +1,41 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
+// The old counter test referred to a MyApp that no longer exists.
+// These test the account and rehab-target logic, which needs no Firebase.
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-
-import 'package:lira_app/main.dart';
+import 'package:lira_app/data/models/patient.dart';
+import 'package:lira_app/data/repositories/auth_repository.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  group('patient usernames', () {
+    test('valid usernames', () {
+      expect(AuthRepository.isValidUsername('ahmad.k'), isTrue);
+      expect(AuthRepository.isValidUsername('  Sara_22 '), isTrue); // trimmed + lower-cased
+    });
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+    test('invalid usernames', () {
+      expect(AuthRepository.isValidUsername('ab'), isFalse); // too short
+      expect(AuthRepository.isValidUsername('أحمد'), isFalse); // Arabic letters
+      expect(AuthRepository.isValidUsername('a b c'), isFalse); // spaces
+    });
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+    test('username becomes a hidden email', () {
+      expect(AuthRepository.patientEmail(' Ahmad.K '), 'ahmad.k@patients.lira.app');
+    });
+  });
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+  group('rehab target as left-foot %', () {
+    Patient p(InjuredLeg leg, int target) => Patient(
+          id: 'x',
+          name: 'Test',
+          username: 'test',
+          therapistId: 't',
+          therapistName: 'T',
+          injuredLeg: leg,
+          targetPct: target,
+        );
+
+    test('left leg injured', () => expect(p(InjuredLeg.left, 30).targetLeftPct, 30));
+    test('right leg injured', () => expect(p(InjuredLeg.right, 30).targetLeftPct, 70));
+    test('no injured leg = 50/50', () => expect(p(InjuredLeg.none, 30).targetLeftPct, 50));
   });
 }

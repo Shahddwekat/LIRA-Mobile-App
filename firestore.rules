@@ -1,0 +1,82 @@
+rules_version = '2';
+
+// LIRA access rules
+// - A therapist sees and edits ONLY the patients they created.
+// - A patient sees ONLY their own data and cannot change their clinical settings.
+// - Sessions: patient and their therapist can read and add; only the therapist edits or deletes.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function myUserDoc() {
+      return /databases/$(database)/documents/users/$(request.auth.uid);
+    }
+
+    function isTherapist() {
+      return signedIn()
+        && exists(myUserDoc())
+        && get(myUserDoc()).data.role == 'therapist';
+    }
+
+    // ---------- users/{uid}: role + name ----------
+    match /users/{uid} {
+      allow read: if signedIn()
+        && (request.auth.uid == uid
+            || (isTherapist() && resource.data.therapistId == request.auth.uid));
+
+      // A therapist signing up creates their own profile.
+      allow create: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.role == 'therapist'
+        && request.resource.data.keys().hasOnly(['role', 'name', 'email', 'createdAt']);
+
+      // A therapist creates the profile of a patient they just added.
+      allow create: if isTherapist()
+        && request.auth.uid != uid
+        && request.resource.data.role == 'patient'
+        && request.resource.data.therapistId == request.auth.uid;
+
+      // A therapist can update their patient's profile (e.g. the name),
+      // but can't move the patient to another therapist or change the role.
+      allow update: if isTherapist()
+        && resource.data.role == 'patient'
+        && resource.data.therapistId == request.auth.uid
+        && request.resource.data.role == 'patient'
+        && request.resource.data.therapistId == request.auth.uid;
+
+      allow delete: if false;
+    }
+
+    // ---------- patients/{patientId}: clinical data ----------
+    match /patients/{patientId} {
+      allow read: if signedIn()
+        && (request.auth.uid == patientId
+            || resource.data.therapistId == request.auth.uid);
+
+      allow create: if isTherapist()
+        && request.resource.data.therapistId == request.auth.uid;
+
+      allow update: if isTherapist()
+        && resource.data.therapistId == request.auth.uid
+        && request.resource.data.therapistId == request.auth.uid;
+
+      // Patients are archived (active = false), never deleted.
+      allow delete: if false;
+
+      // ---------- patients/{patientId}/sessions/{sessionId} ----------
+      match /sessions/{sessionId} {
+        function therapistOfPatient() {
+          return get(/databases/$(database)/documents/patients/$(patientId)).data.therapistId;
+        }
+
+        allow read, create: if signedIn()
+          && (request.auth.uid == patientId || therapistOfPatient() == request.auth.uid);
+
+        allow update, delete: if signedIn() && therapistOfPatient() == request.auth.uid;
+      }
+    }
+  }
+}

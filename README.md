@@ -159,8 +159,7 @@ patients/{patientId}            profile, injury, target, phase, therapistId
 
 ## Team
 
-LIRA graduation project team.
-
+Shahd Dwekat & Dana Samaro
 ---
 
 <p align="center"><sub>Built with Flutter and Firebase</sub></p>

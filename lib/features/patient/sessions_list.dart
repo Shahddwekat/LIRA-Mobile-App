@@ -9,6 +9,7 @@ import '../../core/l10n.dart';
 import '../../core/theme.dart';
 import '../common/ui.dart';
 import '../therapist/progress_widgets.dart';
+import 'session_detail_screen.dart';
 
 /// Session history of one patient. Used by both the therapist and the patient.
 /// Sessions are written to patients/{id}/sessions by the station session screen.
@@ -41,10 +42,19 @@ class SessionsList extends ConsumerWidget {
             return Column(
               children: [
                 for (final x in sessions)
-                  Container(
-                    margin: const EdgeInsets.only(bottom: 8),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Material(
+                      color: LiraColors.mint,
+                      borderRadius: BorderRadius.circular(16),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(16),
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => SessionDetailScreen(session: x)),
+                        ),
+                        child: Padding(
                     padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(color: LiraColors.mint, borderRadius: BorderRadius.circular(16)),
                     child: Row(children: [
                       Container(
                         padding: const EdgeInsets.all(8),
@@ -67,7 +77,11 @@ class SessionsList extends ConsumerWidget {
                             ),
                         ]),
                       ),
+                      const Icon(Icons.chevron_right_rounded, color: LiraColors.sage),
                     ]),
+                        ),
+                      ),
+                    ),
                   ),
               ],
             );

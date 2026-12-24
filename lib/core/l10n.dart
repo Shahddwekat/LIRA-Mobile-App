@@ -428,6 +428,21 @@ class S {
   String get maxAngleOverSessions => tr('أكبر زاوية للركبة', 'Max knee angle');
   String get needTwoSessions => tr('تظهر الرسوم بعد جلستين على الأقل.', 'Charts appear after at least two sessions.');
 
+  // ---- session details ----
+  String get sessionDetails => tr('تفاصيل الجلسة', 'Session details');
+  String get startTime => tr('وقت البدء', 'Started at');
+  String get motionRange => tr('مدى الحركة', 'Range of motion');
+  String get noNote => tr('لا توجد ملاحظة', 'No note');
+  String get byCamera => tr('بالكاميرا', 'by camera');
+  String get byHand => tr('يدوياً', 'by hand');
+  String get howEnded => tr('طريقة الانتهاء', 'How it ended');
+  String endedBy(String? code) => switch (code) {
+        'completed' => tr('اكتملت', 'Completed'),
+        'estopped' => tr('إيقاف طوارئ', 'Emergency stop'),
+        'error' => tr('انقطع الاتصال', 'Connection lost'),
+        _ => '—',
+      };
+
   // ---- live balance session ----
   String get balanceSession => tr('جلسة التوازن', 'Balance session');
   String get stationConnecting => tr('جارٍ الاتصال بالمحطة...', 'Connecting to the station...');

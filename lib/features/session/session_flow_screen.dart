@@ -11,9 +11,12 @@ import '../../core/theme.dart';
 import '../../data/models/live_reading.dart';
 import '../../data/models/patient.dart';
 import '../../data/models/session_models.dart';
+import '../../data/repositories/camera_repository.dart';
+import '../../data/repositories/patient_repository.dart';
 import '../common/ui.dart';
 import 'balance_widgets.dart';
 import 'session_controller.dart';
+import 'station_settings_dialog.dart';
 
 /// The station session, run by the therapist, in 4 steps:
 ///   1. Measure   – patient stands on the platform; L/R is captured when steady
@@ -42,7 +45,6 @@ class _SessionFlowScreenState extends ConsumerState<SessionFlowScreen> {
   static const _exerciseCodes = ['full_stand', 'squat', 'sit_to_stand', 'seated'];
   static const _steadyWindow = Duration(seconds: 3);
   static const _steadyRange = 3.0; // L% may move at most 3 points in the window
-  static const _motorReps = 10;
 
   final DateTime _startedAt = DateTime.now();
   int _step = 0;
@@ -57,7 +59,15 @@ class _SessionFlowScreenState extends ConsumerState<SessionFlowScreen> {
 
   // step 3
   final _ex = {for (final c in _exerciseCodes) c: _ExState.pending};
-  final _exReps = {for (final c in _exerciseCodes) c: 10};
+  final _exReps = {for (final c in _exerciseCodes) c: 10}; // seconds for full_stand
+  final _exFromCamera = <String>{};
+  String? _tracking; // exercise the camera is tracking now
+
+  // motor settings (from the patient file, editable here)
+  late MotorPlan _plan;
+  late final PatientRepository _repo;
+  DateTime _lastLiveWrite = DateTime(2000);
+  bool _liveOpen = false;
 
   // step 4
   final _note = TextEditingController();
@@ -69,6 +79,8 @@ class _SessionFlowScreenState extends ConsumerState<SessionFlowScreen> {
   @override
   void initState() {
     super.initState();
+    _plan = widget.patient.motor;
+    _repo = ref.read(patientRepositoryProvider);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final st = ref.read(sessionControllerProvider);
       if (!st.isActive) ref.read(sessionControllerProvider.notifier).reset();
@@ -77,6 +89,7 @@ class _SessionFlowScreenState extends ConsumerState<SessionFlowScreen> {
 
   @override
   void dispose() {
+    if (_liveOpen) _repo.endLive(widget.patient.id).ignore();
     _note.dispose();
     super.dispose();
   }
@@ -122,15 +135,77 @@ class _SessionFlowScreenState extends ConsumerState<SessionFlowScreen> {
       _motorSummary = null;
       _motorEnd = null;
     });
+    // Keep the settings for this patient's next sessions.
+    if (_plan.minDeg != p.motor.minDeg ||
+        _plan.maxDeg != p.motor.maxDeg ||
+        _plan.reps != p.motor.reps ||
+        _plan.speedDegS != p.motor.speedDegS) {
+      _repo.saveMotorPlan(p.id, _plan).ignore();
+    }
+    // Live status for the patient's phone (and their stop button).
+    try {
+      await _repo.startLive(p.id, {'running': true, 'angleDeg': 0, 'reps': 0, 'targetReps': _plan.reps});
+      _liveOpen = true;
+    } catch (_) {
+      // no internet: the session still runs, only the patient's stop button won't work
+    }
     await ctrl.start(SessionConfig(
-      romMinDeg: 10,
-      romMaxDeg: 60,
-      assistPct: 40,
-      targetReps: _motorReps,
+      romMinDeg: _plan.minDeg.toDouble(),
+      romMaxDeg: _plan.maxDeg.toDouble(),
+      assistPct: 0,
+      targetReps: _plan.reps,
+      speedDegS: _plan.speedDegS.toDouble(),
       leftPct: c.leftPct,
       rightPct: c.rightPct,
       injuredLeg: p.injuredLeg.code,
     ));
+  }
+
+  void _publishLive(SessionState st) {
+    if (!_liveOpen) return;
+    final now = DateTime.now();
+    if (now.difference(_lastLiveWrite) < const Duration(seconds: 1)) return;
+    _lastLiveWrite = now;
+    _repo.setLive(p.id, {
+      'running': true,
+      'angleDeg': (st.latest?.angleDeg ?? 0).round(),
+      'reps': st.latest?.reps ?? 0,
+      'targetReps': _plan.reps,
+    }).ignore();
+  }
+
+  void _closeLive() {
+    if (!_liveOpen) return;
+    _liveOpen = false;
+    _repo.endLive(p.id).ignore();
+  }
+
+  // ------------------------------------------------------------ step 3 logic (camera)
+
+  void _startTracking(String code) {
+    ref.read(cameraRepositoryProvider).startExercise(code, p.injuredLeg.code == 'none' ? 'none' : p.injuredLeg.code);
+    setState(() {
+      _tracking = code;
+      _ex[code] = _ExState.pending;
+    });
+  }
+
+  void _finishTracking() {
+    final code = _tracking;
+    if (code == null) return;
+    ref.read(cameraRepositoryProvider).stopExercise();
+    setState(() {
+      _tracking = null;
+      _ex[code] = _ExState.done;
+      _exFromCamera.add(code);
+    });
+  }
+
+  void _onCamera(CameraStatus c) {
+    final code = _tracking;
+    if (code == null || !c.active || c.exercise != code) return;
+    final value = code == 'full_stand' ? c.holdS.round() : c.reps;
+    if (_exReps[code] != value) setState(() => _exReps[code] = value);
   }
 
   // ------------------------------------------------------------ save
@@ -158,13 +233,18 @@ class _SessionFlowScreenState extends ConsumerState<SessionFlowScreen> {
               'peakForceN': m.peakForceN.round(),
               'durationS': m.duration.inSeconds,
               'endedBy': _motorEnd?.name,
+              'romMinDeg': _plan.minDeg,
+              'romMaxDeg': _plan.maxDeg,
+              'targetReps': _plan.reps,
+              'speedDegS': _plan.speedDegS,
             },
       'exercises': [
         for (final code in _exerciseCodes)
           {
             'code': code,
             'status': _ex[code]!.name,
-            if (_ex[code] == _ExState.done) 'reps': _exReps[code],
+            if (_ex[code] == _ExState.done) (code == 'full_stand' ? 'holdS' : 'reps'): _exReps[code],
+            if (_ex[code] == _ExState.done) 'source': _exFromCamera.contains(code) ? 'camera' : 'manual',
           },
       ],
       'note': _note.text.trim(),
@@ -212,6 +292,7 @@ class _SessionFlowScreenState extends ConsumerState<SessionFlowScreen> {
     if (ok != true || !mounted) return;
     final st = ref.read(sessionControllerProvider);
     if (st.isActive) await ref.read(sessionControllerProvider.notifier).estop();
+    _closeLive();
     _saved = true; // allow the pop
     if (mounted) Navigator.pop(context);
   }
@@ -232,12 +313,28 @@ class _SessionFlowScreenState extends ConsumerState<SessionFlowScreen> {
       final ended = next.status == SessionStatus.completed ||
           next.status == SessionStatus.estopped ||
           next.status == SessionStatus.error;
+      if (next.isActive) _publishLive(next);
       if (prev?.isActive == true && ended) {
+        _closeLive();
         setState(() {
           _motorSummary = next.summary;
           _motorEnd = next.status;
         });
       }
+    });
+
+    // the patient pressed stop on their phone
+    ref.listen<AsyncValue<Map<String, dynamic>?>>(patientLiveProvider(p.id), (_, next) {
+      final d = next.valueOrNull;
+      if (d?['stopRequested'] == true && ref.read(sessionControllerProvider).isActive) {
+        ref.read(sessionControllerProvider.notifier).stop();
+        showSnack(context, s.patientStopRequested, error: true);
+      }
+    });
+    // camera reps for step 3
+    ref.listen<AsyncValue<CameraStatus>>(cameraStatusProvider, (_, next) {
+      final c = next.valueOrNull;
+      if (c != null) _onCamera(c);
     });
 
     final motor = ref.watch(sessionControllerProvider);
@@ -264,7 +361,11 @@ class _SessionFlowScreenState extends ConsumerState<SessionFlowScreen> {
             Text(p.name, style: const TextStyle(fontSize: 13, color: LiraColors.muted, fontWeight: FontWeight.w500)),
           ]),
           actions: [
-            _ConnectionPill(conn),
+            InkWell(
+              borderRadius: BorderRadius.circular(20),
+              onTap: motor.isActive ? null : () => showStationSettings(context),
+              child: _ConnectionPill(conn),
+            ),
             const SizedBox(width: 8),
             if (motor.isActive)
               Padding(
@@ -321,7 +422,12 @@ class _SessionFlowScreenState extends ConsumerState<SessionFlowScreen> {
                     const Spacer(),
                     if (_step < 3)
                       FilledButton(
-                        onPressed: canContinue ? () => setState(() => _step++) : null,
+                        onPressed: canContinue
+                            ? () {
+                                if (_tracking != null) _finishTracking();
+                                setState(() => _step++);
+                              }
+                            : null,
                         style: FilledButton.styleFrom(minimumSize: const Size(200, 52)),
                         child: Text(s.continueLabel),
                       )
@@ -394,6 +500,21 @@ class _SessionFlowScreenState extends ConsumerState<SessionFlowScreen> {
           Text(onPlatform ? s.measuring : s.waitingForPatient,
               textAlign: TextAlign.center,
               style: const TextStyle(fontWeight: FontWeight.w700, color: LiraColors.greenDark)),
+          if (!onPlatform) ...[
+            const SizedBox(height: 18),
+            Text(s.tareHint, textAlign: TextAlign.center, style: const TextStyle(color: LiraColors.muted, fontSize: 12)),
+            const SizedBox(height: 6),
+            Center(
+              child: OutlinedButton.icon(
+                onPressed: () async {
+                  await ref.read(stationRepositoryProvider).tare();
+                  if (mounted) showSnack(context, s.tareDone);
+                },
+                icon: const Icon(Icons.exposure_zero_rounded),
+                label: Text(s.tare),
+              ),
+            ),
+          ],
         ] else ...[
           Container(
             padding: const EdgeInsets.all(16),
@@ -453,6 +574,10 @@ class _SessionFlowScreenState extends ConsumerState<SessionFlowScreen> {
           ]),
         ),
         const SizedBox(height: 16),
+        if (!running) ...[
+          _MotorPlanCard(plan: _plan, onChanged: (v) => setState(() => _plan = v)),
+          const SizedBox(height: 16),
+        ],
         if (!running && !done)
           FilledButton.icon(
             onPressed: m.canStart ? _startMotor : null,
@@ -473,7 +598,7 @@ class _SessionFlowScreenState extends ConsumerState<SessionFlowScreen> {
           ),
         if (m.error != null) ...[
           const SizedBox(height: 8),
-          Text(m.error!, style: const TextStyle(color: LiraColors.danger)),
+          Text(s.stationError(m.error!.split(': ').last), style: const TextStyle(color: LiraColors.danger)),
         ],
       ]),
     );
@@ -509,7 +634,7 @@ class _SessionFlowScreenState extends ConsumerState<SessionFlowScreen> {
             child: Stack(alignment: Alignment.center, children: [
               SizedBox.expand(
                 child: CircularProgressIndicator(
-                  value: (reps / _motorReps).clamp(0.0, 1.0),
+                  value: (reps / _plan.reps).clamp(0.0, 1.0),
                   strokeWidth: 14,
                   strokeCap: StrokeCap.round,
                   backgroundColor: LiraColors.mint,
@@ -517,7 +642,7 @@ class _SessionFlowScreenState extends ConsumerState<SessionFlowScreen> {
                 ),
               ),
               Column(mainAxisSize: MainAxisSize.min, children: [
-                Text('$reps / $_motorReps',
+                Text('$reps / ${_plan.reps}',
                     textDirection: TextDirection.ltr,
                     style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800, color: LiraColors.greenDark)),
                 Text(s.reps, style: const TextStyle(color: LiraColors.muted)),
@@ -553,19 +678,30 @@ class _SessionFlowScreenState extends ConsumerState<SessionFlowScreen> {
 
   Widget _exercisesStep(S s) {
     final doneCount = _ex.values.where((v) => v == _ExState.done).length;
+    final cam = ref.watch(cameraStatusProvider).valueOrNull ?? const CameraStatus();
+    final (camText, camColor) = !cam.connected
+        ? (s.cameraNotRunning, LiraColors.danger)
+        : !cam.camera
+            ? (s.cameraNoFrames, LiraColors.danger)
+            : (s.cameraReady, const Color(0xFF1E7A4E));
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       _Panel(
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           _Instruction(icon: Icons.videocam_outlined, text: s.exercisesInstruction),
-          const SizedBox(height: 8),
-          Text(s.exercisesDone(doneCount, _exerciseCodes.length),
-              style: const TextStyle(color: LiraColors.muted, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 10),
+          Row(children: [
+            Icon(Icons.circle, size: 10, color: camColor),
+            const SizedBox(width: 6),
+            Expanded(child: Text(camText, style: TextStyle(color: camColor, fontWeight: FontWeight.w600))),
+            Text(s.exercisesDone(doneCount, _exerciseCodes.length),
+                style: const TextStyle(color: LiraColors.muted, fontWeight: FontWeight.w600)),
+          ]),
         ]),
       ),
       const SizedBox(height: 12),
       LayoutBuilder(builder: (context, c) {
         final wide = c.maxWidth > 700;
-        final cards = [for (final code in _exerciseCodes) _exerciseCard(s, code)];
+        final cards = [for (final code in _exerciseCodes) _exerciseCard(s, code, cam)];
         if (!wide) {
           return Column(children: [
             for (final card in cards) Padding(padding: const EdgeInsets.only(bottom: 12), child: card),
@@ -578,17 +714,77 @@ class _SessionFlowScreenState extends ConsumerState<SessionFlowScreen> {
     ]);
   }
 
-  Widget _exerciseCard(S s, String code) {
+  Widget _exerciseCard(S s, String code, CameraStatus cam) {
     final state = _ex[code]!;
     final done = state == _ExState.done;
     final skipped = state == _ExState.skipped;
+    final trackingThis = _tracking == code;
+    final busyOther = _tracking != null && !trackingThis;
+    final isHold = code == 'full_stand';
+    final camOk = cam.connected && cam.camera;
+    final unit = isHold ? s.seconds : s.reps;
+
+    Widget numberRow() => Row(children: [
+          Text(isHold ? s.holdTime : s.reps, style: const TextStyle(color: LiraColors.muted)),
+          const Spacer(),
+          if (!trackingThis)
+            IconButton.outlined(
+              visualDensity: VisualDensity.compact,
+              onPressed: _exReps[code]! > 0 ? () => setState(() => _exReps[code] = _exReps[code]! - 1) : null,
+              icon: const Icon(Icons.remove),
+            ),
+          SizedBox(
+            width: 56,
+            child: Text(isHold ? '${_exReps[code]} ${s.seconds}' : '${_exReps[code]}',
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: LiraColors.greenDark)),
+          ),
+          if (!trackingThis)
+            IconButton.outlined(
+              visualDensity: VisualDensity.compact,
+              onPressed: () => setState(() => _exReps[code] = _exReps[code]! + 1),
+              icon: const Icon(Icons.add),
+            ),
+        ]);
+
+    // ---- camera area ----
+    Widget cameraArea() {
+      if (trackingThis) {
+        final hint = !cam.person ? s.personNotVisible : s.camFeedback(cam.feedback);
+        return Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(color: LiraColors.green, borderRadius: BorderRadius.circular(14)),
+          child: Row(children: [
+            const Icon(Icons.videocam_rounded, color: Colors.white),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(s.tracking, style: TextStyle(color: Colors.white.withAlpha(190), fontSize: 12)),
+                Text(hint, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+              ]),
+            ),
+            Text('${_exReps[code]} $unit',
+                style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
+          ]),
+        );
+      }
+      return OutlinedButton.icon(
+        onPressed: camOk && !busyOther ? () => _startTracking(code) : null,
+        icon: const Icon(Icons.videocam_outlined),
+        label: Text(s.startWithCamera),
+      );
+    }
+
     return AnimatedContainer(
       duration: const Duration(milliseconds: 200),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: done ? const Color(0xFFE3F3EC) : Colors.white,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: done ? const Color(0xFF9FD3B8) : Colors.transparent, width: 1.5),
+        border: Border.all(
+          color: trackingThis ? LiraColors.green : (done ? const Color(0xFF9FD3B8) : Colors.transparent),
+          width: 1.5,
+        ),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [
@@ -610,53 +806,34 @@ class _SessionFlowScreenState extends ConsumerState<SessionFlowScreen> {
           if (done) const Icon(Icons.check_circle_rounded, color: Color(0xFF1E7A4E)),
         ]),
         const SizedBox(height: 10),
-        Container(
-          height: 56,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: LiraColors.mint,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: LiraColors.border),
-          ),
-          child: Text(s.cameraSoon, style: const TextStyle(fontSize: 12, color: LiraColors.muted)),
-        ),
+        cameraArea(),
+        const SizedBox(height: 10),
+        numberRow(),
         const SizedBox(height: 10),
         Row(children: [
-          Text(s.reps, style: const TextStyle(color: LiraColors.muted)),
-          const Spacer(),
-          IconButton.outlined(
-            visualDensity: VisualDensity.compact,
-            onPressed: _exReps[code]! > 1 ? () => setState(() => _exReps[code] = _exReps[code]! - 1) : null,
-            icon: const Icon(Icons.remove),
-          ),
-          SizedBox(
-            width: 40,
-            child: Text('${_exReps[code]}',
-                textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: LiraColors.greenDark)),
-          ),
-          IconButton.outlined(
-            visualDensity: VisualDensity.compact,
-            onPressed: () => setState(() => _exReps[code] = _exReps[code]! + 1),
-            icon: const Icon(Icons.add),
-          ),
-        ]),
-        const SizedBox(height: 10),
-        Row(children: [
-          TextButton(
-            onPressed: () => setState(() => _ex[code] = skipped ? _ExState.pending : _ExState.skipped),
-            child: Text(skipped ? s.restart : s.skip),
-          ),
-          const Spacer(),
-          FilledButton.icon(
-            onPressed: () => setState(() => _ex[code] = done ? _ExState.pending : _ExState.done),
-            icon: Icon(done ? Icons.undo_rounded : Icons.check_rounded),
-            label: Text(done ? s.restart : s.markDone),
-            style: FilledButton.styleFrom(
-              minimumSize: const Size(110, 44),
-              backgroundColor: done ? Colors.white : null,
+          if (!trackingThis)
+            TextButton(
+              onPressed: () => setState(() => _ex[code] = skipped ? _ExState.pending : _ExState.skipped),
+              child: Text(skipped ? s.restart : s.skip),
             ),
-          ),
+          const Spacer(),
+          if (trackingThis)
+            FilledButton.icon(
+              onPressed: _finishTracking,
+              icon: const Icon(Icons.stop_rounded),
+              label: Text(s.stopTracking),
+              style: FilledButton.styleFrom(minimumSize: const Size(130, 44)),
+            )
+          else
+            FilledButton.icon(
+              onPressed: busyOther ? null : () => setState(() => _ex[code] = done ? _ExState.pending : _ExState.done),
+              icon: Icon(done ? Icons.undo_rounded : Icons.check_rounded),
+              label: Text(done ? s.restart : s.markDone),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(110, 44),
+                backgroundColor: done ? Colors.white : null,
+              ),
+            ),
         ]),
       ]),
     );
@@ -691,7 +868,7 @@ class _SessionFlowScreenState extends ConsumerState<SessionFlowScreen> {
         _Title(icon: Icons.settings_input_component_rounded, text: s.stepMotor),
         const SizedBox(height: 10),
         if (m != null) ...[
-          InfoRow(s.reps, '${m.reps} / $_motorReps'),
+          InfoRow(s.reps, '${m.reps} / ${_plan.reps}'),
           InfoRow(s.maxAngle, '${m.maxAngleDeg.round()}°'),
           InfoRow(s.force, '${m.peakForceN.round()} N'),
           InfoRow(s.duration, _mmss(m.duration.inSeconds)),
@@ -708,7 +885,7 @@ class _SessionFlowScreenState extends ConsumerState<SessionFlowScreen> {
           InfoRow(
             s.exercise(code),
             switch (_ex[code]!) {
-              _ExState.done => '✓ ${_exReps[code]} ${s.reps}',
+              _ExState.done => '✓ ${_exReps[code]} ${code == 'full_stand' ? s.seconds : s.reps}',
               _ExState.skipped => s.skip,
               _ExState.pending => s.notDone,
             },
@@ -945,6 +1122,61 @@ class _ConnectionPill extends StatelessWidget {
         Icon(Icons.circle, size: 9, color: color),
         const SizedBox(width: 6),
         Text(text, style: TextStyle(fontSize: 12, color: color, fontWeight: FontWeight.w600)),
+      ]),
+    );
+  }
+}
+
+/// Range, reps and speed of the motor for this patient.
+class _MotorPlanCard extends StatelessWidget {
+  const _MotorPlanCard({required this.plan, required this.onChanged});
+
+  final MotorPlan plan;
+  final ValueChanged<MotorPlan> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = S.of(context);
+    Widget row(String label, String value, VoidCallback? minus, VoidCallback? plus) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 3),
+          child: Row(children: [
+            Expanded(child: Text(label, style: const TextStyle(color: LiraColors.greenDark))),
+            IconButton.outlined(visualDensity: VisualDensity.compact, onPressed: minus, icon: const Icon(Icons.remove)),
+            SizedBox(
+              width: 64,
+              child: Text(value,
+                  textAlign: TextAlign.center,
+                  textDirection: TextDirection.ltr,
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: LiraColors.greenDark)),
+            ),
+            IconButton.outlined(visualDensity: VisualDensity.compact, onPressed: plus, icon: const Icon(Icons.add)),
+          ]),
+        );
+    final p = plan;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: LiraColors.border),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          const Icon(Icons.tune_rounded, size: 18, color: LiraColors.green),
+          const SizedBox(width: 6),
+          Text(s.motorSettings, style: const TextStyle(fontWeight: FontWeight.w800, color: LiraColors.greenDark)),
+        ]),
+        const SizedBox(height: 6),
+        row(s.fromAngle, '${p.minDeg}°', p.minDeg >= 5 ? () => onChanged(p.copyWith(minDeg: p.minDeg - 5)) : null,
+            p.minDeg + 10 <= p.maxDeg ? () => onChanged(p.copyWith(minDeg: p.minDeg + 5)) : null),
+        row(s.toAngle, '${p.maxDeg}°', p.maxDeg - 10 >= p.minDeg ? () => onChanged(p.copyWith(maxDeg: p.maxDeg - 5)) : null,
+            p.maxDeg + 5 <= MotorPlan.limitMax ? () => onChanged(p.copyWith(maxDeg: p.maxDeg + 5)) : null),
+        row(s.reps, '${p.reps}', p.reps > 1 ? () => onChanged(p.copyWith(reps: p.reps - 1)) : null,
+            p.reps < 50 ? () => onChanged(p.copyWith(reps: p.reps + 1)) : null),
+        row(s.speed, '${p.speedDegS} ${s.degPerSec}',
+            p.speedDegS > 1 ? () => onChanged(p.copyWith(speedDegS: p.speedDegS - 1)) : null,
+            p.speedDegS < MotorPlan.speedMax ? () => onChanged(p.copyWith(speedDegS: p.speedDegS + 1)) : null),
+        const SizedBox(height: 4),
+        Text(s.motorPlanSaved, style: const TextStyle(fontSize: 12, color: LiraColors.muted)),
       ]),
     );
   }

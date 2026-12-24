@@ -66,6 +66,31 @@ service cloud.firestore {
       // Patients are archived (active = false), never deleted.
       allow delete: if false;
 
+      // ---------- patients/{patientId}/live/current ----------
+      // Live motor status during a session. The therapist writes it;
+      // the patient can only press stop (stopRequested = true).
+      match /live/{docId} {
+        allow read: if signedIn()
+          && (request.auth.uid == patientId
+              || get(/databases/$(database)/documents/patients/$(patientId)).data.therapistId == request.auth.uid);
+        allow create, update: if signedIn()
+          && get(/databases/$(database)/documents/patients/$(patientId)).data.therapistId == request.auth.uid;
+        allow update: if signedIn()
+          && request.auth.uid == patientId
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stopRequested', 'stopRequestedAt'])
+          && request.resource.data.stopRequested == true;
+      }
+
+      // ---------- patients/{patientId}/progress/{entryId} ----------
+      // Progress checks: the patient reads them; only their therapist writes.
+      match /progress/{entryId} {
+        allow read: if signedIn()
+          && (request.auth.uid == patientId
+              || get(/databases/$(database)/documents/patients/$(patientId)).data.therapistId == request.auth.uid);
+        allow create, update, delete: if signedIn()
+          && get(/databases/$(database)/documents/patients/$(patientId)).data.therapistId == request.auth.uid;
+      }
+
       // ---------- patients/{patientId}/sessions/{sessionId} ----------
       match /sessions/{sessionId} {
         function therapistOfPatient() {

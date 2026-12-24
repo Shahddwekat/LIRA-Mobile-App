@@ -27,6 +27,35 @@ class InjuryCodes {
   static const phases = [1, 2, 3, 4, 5];
 }
 
+/// Motor settings for this patient, chosen by the therapist.
+class MotorPlan {
+  const MotorPlan({this.minDeg = 10, this.maxDeg = 60, this.reps = 10, this.speedDegS = 8});
+
+  final int minDeg;
+  final int maxDeg;
+  final int reps;
+  final int speedDegS;
+
+  static const limitMin = 0;
+  static const limitMax = 120;
+  static const speedMax = 20;
+
+  MotorPlan copyWith({int? minDeg, int? maxDeg, int? reps, int? speedDegS}) => MotorPlan(
+        minDeg: minDeg ?? this.minDeg,
+        maxDeg: maxDeg ?? this.maxDeg,
+        reps: reps ?? this.reps,
+        speedDegS: speedDegS ?? this.speedDegS,
+      );
+
+  Map<String, dynamic> toMap() => {'minDeg': minDeg, 'maxDeg': maxDeg, 'reps': reps, 'speedDegS': speedDegS};
+
+  factory MotorPlan.fromMap(Object? m) {
+    if (m is! Map) return const MotorPlan();
+    int g(String k, int d) => (m[k] as num?)?.toInt() ?? d;
+    return MotorPlan(minDeg: g('minDeg', 10), maxDeg: g('maxDeg', 60), reps: g('reps', 10), speedDegS: g('speedDegS', 8));
+  }
+}
+
 /// Stored in patients/{patientId} (same id as the patient's login uid).
 /// Only the therapist can change it; the patient can read it.
 class Patient {
@@ -54,6 +83,7 @@ class Patient {
     this.lastProgressAt,
     this.createdAt,
     this.updatedAt,
+    this.motor = const MotorPlan(),
   });
 
   final String id;
@@ -103,6 +133,9 @@ class Patient {
   final DateTime? createdAt;
   final DateTime? updatedAt;
 
+  /// Motor range, reps and speed for the station session.
+  final MotorPlan motor;
+
   /// Target expressed as the LEFT foot % (what the platform measures).
   int get targetLeftPct => switch (injuredLeg) {
         InjuredLeg.left => targetPct,
@@ -142,6 +175,7 @@ class Patient {
       lastProgressAt: ts(d['lastProgressAt']),
       createdAt: ts(d['createdAt']),
       updatedAt: ts(d['updatedAt']),
+      motor: MotorPlan.fromMap(d['motor']),
     );
   }
 

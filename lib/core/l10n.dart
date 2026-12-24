@@ -360,6 +360,74 @@ class S {
   String get patientViewSessionsHint =>
       tr('يبدأ المعالج الجلسات من المحطة.', 'Sessions are started by your therapist at the station.');
 
+  // ---- station settings ----
+  String get stationSettings => tr('إعدادات المحطة', 'Station settings');
+  String get realStation => tr('المحطة الحقيقية (ESP32)', 'Real station (ESP32)');
+  String get demoStation => tr('وضع تجريبي بدون محطة', 'Demo mode, no station');
+  String get stationAddress => tr('عنوان المحطة', 'Station address');
+  String get stationAddressHelp => tr('عنوان IP الظاهر في Serial Monitor للـ ESP، أو lira.local',
+      'The IP shown in the ESP Serial Monitor, or lira.local');
+  String get tare => tr('تصفير المنصة', 'Zero the platform');
+  String get tareHint => tr('تأكد أن المنصة فارغة، ثم اضغط للتصفير.', 'Make sure the platform is empty, then zero it.');
+  String get tareDone => tr('أُرسل أمر التصفير', 'Zero command sent');
+  String stationError(String code) => switch (code) {
+        'bad_config' => tr('إعدادات المحرك غير صحيحة', 'Motor settings are not valid'),
+        'motor_not_responding' =>
+          tr('المحرك لا يستجيب. تحقق من توصيل الأردوينو.', 'The motor is not responding. Check the Arduino wiring.'),
+        'no_answer' => tr('المحطة لم ترد', 'The station did not answer'),
+        _ => tr('خطأ في المحطة: $code', 'Station error: $code'),
+      };
+
+  // ---- motor settings ----
+  String get motorSettings => tr('إعدادات المحرك', 'Motor settings');
+  String get fromAngle => tr('من زاوية', 'From angle');
+  String get toAngle => tr('إلى زاوية', 'To angle');
+  String get speed => tr('السرعة', 'Speed');
+  String get degPerSec => tr('°/ث', '°/s');
+  String get motorPlanSaved =>
+      tr('تُحفظ هذه الإعدادات لهذا المريض في الجلسات القادمة.', 'These settings are kept for this patient’s next sessions.');
+
+  // ---- camera ----
+  String get cameraReady => tr('الكاميرا جاهزة', 'Camera ready');
+  String get cameraNotRunning => tr('برنامج الكاميرا لا يعمل على اللابتوب', 'The camera program is not running on the laptop');
+  String get cameraNoFrames => tr('لا تصل صورة من الكاميرا', 'No image from the camera');
+  String get personNotVisible => tr('المريض غير ظاهر بالكامل', 'The patient is not fully in view');
+  String get startWithCamera => tr('ابدأ مع الكاميرا', 'Start with camera');
+  String get stopTracking => tr('إنهاء التمرين', 'Finish exercise');
+  String get tracking => tr('جارٍ التتبع', 'Tracking');
+  String get seconds => tr('ثانية', 's');
+  String get holdTime => tr('مدة الثبات', 'Hold time');
+  String camFeedback(String? code) => switch (code) {
+        'get_ready' => tr('استعد', 'Get ready'),
+        'not_visible' => tr('ابتعد قليلاً ليظهر جسمك كاملاً', 'Step back so the whole body is in view'),
+        'go_down' => tr('انزل', 'Go down'),
+        'go_lower' => tr('انزل أكثر...', 'Lower...'),
+        'good_stand_up' => tr('جيد، قف الآن', 'Good, stand up'),
+        'not_deep_enough' => tr('انزل أعمق في المرة القادمة', 'A bit deeper next time'),
+        'good' => tr('أحسنت!', 'Good!'),
+        'stand_up' => tr('قف', 'Stand up'),
+        'sit_down' => tr('اجلس', 'Sit down'),
+        'hold' => tr('اثبت', 'Hold it'),
+        'stand_straight' => tr('قف مستقيماً', 'Stand up straight'),
+        'straighten' => tr('افرد ركبتك', 'Straighten your knee'),
+        'bend' => tr('اثنِ ركبتك', 'Bend your knee'),
+        _ => '',
+      };
+
+  // ---- live session (patient side) ----
+  String get liveSessionNow => tr('جلستك جارية الآن', 'Your session is running');
+  String get stopMotorPatient => tr('أوقف المحرك', 'Stop the motor');
+  String get stopHint => tr('اضغط إذا شعرت بألم أو انزعاج. زر الطوارئ على الكرسي يعمل دائماً.',
+      'Press if you feel pain or discomfort. The emergency button on the chair always works.');
+  String get stopSent => tr('أُرسل طلب الإيقاف', 'Stop request sent');
+  String get patientStopRequested => tr('طلب المريض إيقاف المحرك', 'The patient asked to stop the motor');
+
+  // ---- trends across sessions ----
+  String get acrossSessions => tr('التطور عبر الجلسات', 'Across sessions');
+  String get injuredShare => tr('الوزن على الساق المصابة', 'Weight on the injured leg');
+  String get maxAngleOverSessions => tr('أكبر زاوية للركبة', 'Max knee angle');
+  String get needTwoSessions => tr('تظهر الرسوم بعد جلستين على الأقل.', 'Charts appear after at least two sessions.');
+
   // ---- live balance session ----
   String get balanceSession => tr('جلسة التوازن', 'Balance session');
   String get stationConnecting => tr('جارٍ الاتصال بالمحطة...', 'Connecting to the station...');

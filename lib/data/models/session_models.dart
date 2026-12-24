@@ -11,6 +11,7 @@ class SessionConfig {
     this.leftPct,
     this.rightPct,
     this.injuredLeg,
+    this.speedDegS = 8,
   });
 
   final double romMinDeg;
@@ -26,11 +27,15 @@ class SessionConfig {
   /// 'L', 'R' or 'none'.
   final String? injuredLeg;
 
+  /// Motor speed in degrees per second.
+  final double speedDegS;
+
   Map<String, dynamic> toJson() => {
         'rom_min': romMinDeg,
         'rom_max': romMaxDeg,
         'assist_pct': assistPct,
         'target_reps': targetReps,
+        'speed_deg_s': speedDegS,
         if (leftPct != null) 'left_pct': double.parse(leftPct!.toStringAsFixed(1)),
         if (rightPct != null) 'right_pct': double.parse(rightPct!.toStringAsFixed(1)),
         if (injuredLeg != null) 'injured_leg': injuredLeg,
@@ -44,6 +49,7 @@ class SessionConfig {
         leftPct: (j['left_pct'] as num?)?.toDouble(),
         rightPct: (j['right_pct'] as num?)?.toDouble(),
         injuredLeg: j['injured_leg'] as String?,
+        speedDegS: (j['speed_deg_s'] as num?)?.toDouble() ?? 8,
       );
 }
 

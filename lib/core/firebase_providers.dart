@@ -64,6 +64,11 @@ final patientSessionsProvider =
   return ref.watch(patientRepositoryProvider).watchSessions(id);
 });
 
+final patientLiveProvider = StreamProvider.autoDispose.family<Map<String, dynamic>?, String>((ref, id) {
+  if (ref.watch(_signedInUidProvider) == null) return Stream.value(null);
+  return ref.watch(patientRepositoryProvider).watchLive(id);
+});
+
 final patientProgressProvider = StreamProvider.autoDispose.family<List<ProgressEntry>, String>((ref, id) {
   if (ref.watch(_signedInUidProvider) == null) return Stream.value(const []);
   return ref.watch(patientRepositoryProvider).watchProgress(id);

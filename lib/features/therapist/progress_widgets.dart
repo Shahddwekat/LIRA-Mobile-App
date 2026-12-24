@@ -439,7 +439,7 @@ class ProgressView extends ConsumerWidget {
             SectionCard(
               title: s.flexionOverTime,
               icon: Icons.show_chart_rounded,
-              child: _LineChart(
+              child: LineChart(
                 points: [for (final e in list) if (e.flexion != null) (e.date, e.flexion!.toDouble())],
                 minY: 0,
                 maxY: 150,
@@ -450,7 +450,7 @@ class ProgressView extends ConsumerWidget {
             SectionCard(
               title: s.painOverTime,
               icon: Icons.show_chart_rounded,
-              child: _LineChart(
+              child: LineChart(
                 points: [for (final e in list) if (e.pain != null) (e.date, e.pain!.toDouble())],
                 minY: 0,
                 maxY: 10,
@@ -600,8 +600,8 @@ class PhaseBar extends StatelessWidget {
 }
 
 /// Simple line chart over dates.
-class _LineChart extends StatelessWidget {
-  const _LineChart({
+class LineChart extends StatelessWidget {
+  const LineChart({
     required this.points,
     required this.minY,
     required this.maxY,

@@ -8,6 +8,7 @@ import '../../data/models/patient.dart';
 import '../common/change_password_dialog.dart';
 import '../common/ui.dart';
 import '../session/session_flow_screen.dart';
+import '../session/station_settings_dialog.dart';
 import 'patient_detail_screen.dart';
 import 'patient_wizard_screen.dart';
 
@@ -61,6 +62,7 @@ class _PatientsListScreenState extends ConsumerState<PatientsListScreen> {
                       onDark: true,
                       onChangePassword: () => showChangePasswordDialog(context),
                       onSignOut: () => ref.read(authRepositoryProvider).signOut(),
+                      onStationSettings: () => showStationSettings(context),
                     ),
                   ]),
                   const SizedBox(height: 18),

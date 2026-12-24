@@ -32,6 +32,38 @@ class PatientRepository {
     await batch.commit();
   }
 
+  Future<void> saveMotorPlan(String id, MotorPlan plan) => _patients.doc(id).update({
+        'motor': plan.toMap(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+
+  // ---- live session: patients/{id}/live/current ----
+  // The therapist's app writes the motor status here about once a second while a
+  // session runs; the patient's app shows it and can ask to stop.
+  DocumentReference<Map<String, dynamic>> _live(String id) =>
+      _patients.doc(id).collection('live').doc('current');
+
+  Future<void> setLive(String patientId, Map<String, dynamic> data) =>
+      _live(patientId).set({...data, 'updatedAt': FieldValue.serverTimestamp()}, SetOptions(merge: true));
+
+  Future<void> startLive(String patientId, Map<String, dynamic> data) => _live(patientId).set({
+        ...data,
+        'stopRequested': false,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+
+  Future<void> endLive(String patientId) =>
+      _live(patientId).set({'running': false, 'updatedAt': FieldValue.serverTimestamp()}, SetOptions(merge: true));
+
+  /// Patient side: ask the therapist's app to stop the motor.
+  Future<void> requestStop(String patientId) => _live(patientId).update({
+        'stopRequested': true,
+        'stopRequestedAt': FieldValue.serverTimestamp(),
+      });
+
+  Stream<Map<String, dynamic>?> watchLive(String patientId) =>
+      _live(patientId).snapshots().map((d) => d.data());
+
   Future<void> setActive(String id, bool active) => _patients.doc(id).update({
         'active': active,
         'updatedAt': FieldValue.serverTimestamp(),

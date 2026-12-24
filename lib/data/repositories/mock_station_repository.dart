@@ -63,6 +63,11 @@ class MockStationRepository implements StationRepository {
   }
 
   @override
+  Future<void> tare() async {
+    _drift = 0;
+  }
+
+  @override
   Future<void> estop() async {
     _motorOn = false;
   }

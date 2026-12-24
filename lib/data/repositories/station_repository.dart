@@ -9,5 +9,8 @@ abstract class StationRepository {
   Future<void> stopSession();
   Future<void> estop();
 
+  /// Zero the platform scales (nobody on it).
+  Future<void> tare();
+
   void dispose();
 }

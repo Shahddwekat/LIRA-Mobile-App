@@ -25,8 +25,8 @@ The therapist runs every session from the app, step by step:
 | Step | What happens |
 |------|--------------|
 | **1. Measure** | The patient stands on the platform with one foot on each plate. Once the reading has been steady for 3 seconds, the app captures the left/right weight split (%) and the total weight. |
-| **2. Motor session** | The patient sits on the chair. The app sends the measurement and the injured leg to the station, and the motor drives the knee. Knee angle, reps, force and time are shown live, with **Stop** and **Emergency stop** buttons. |
-| **3. Exercises** | The patient does full stand, squat, sit to stand and a seated exercise in front of the camera. The therapist marks each one done or skipped and sets the reps. |
+| **2. Motor session** | The patient sits on the chair. The app sends the measurement and the injured leg to the station, and the motor drives the knee. Knee angle, reps, force and time are shown live, with **Stop** and **Emergency stop** buttons. The patient can also stop the motor from their phone. |
+| **3. Exercises** | The patient does full stand, squat, sit to stand and a seated exercise in front of the camera. The camera program counts the reps (or the hold time) and sends them to the app; the therapist can also enter them by hand. |
 | **4. Summary** | The therapist checks the results, adds a note and saves the session to the patient's file. |
 
 ## System architecture
@@ -45,13 +45,13 @@ The therapist runs every session from the app, step by step:
           │ Cloud Firestore  │             │ (L/R weight)       │ │ NEMA 23 + gearbox  │
           └──────────────────┘             └────────────────────┘ └────────────────────┘
 
-          Laptop + USB camera (Python) ── exercise tracking (planned)
+          Laptop + USB camera (Python) ── exercise tracking ── app (ws://localhost:8765)
 ```
 
 - **Arduino #1 (platform):** reads the load cells through HX711 amplifiers and sends lines like `L:..,R:..,T:..`.
 - **Arduino #2 (motor):** drives the stepper motor on the chair.
 - **ESP32-S3:** talks to both Arduinos over serial and to the app over Wi-Fi.
-- **Laptop + USB camera:** tracks the patient's movement during the exercises (planned).
+- **Laptop + USB camera:** counts the reps of each exercise with MediaPipe and sends them to the app.
 
 ## App features
 
@@ -82,6 +82,7 @@ The therapist runs every session from the app, step by step:
 | Backend | Firebase Authentication, Cloud Firestore |
 | Firmware | ESP32-S3 (Arduino core), Arduino Uno |
 | Station link | Wi-Fi (ESP32), serial between ESP32 and the Arduinos |
+| Camera | Python, OpenCV, MediaPipe Pose |
 
 ## Project structure
 
@@ -135,12 +136,19 @@ The rules make sure that:
 - patients can only read their own file, progress and sessions,
 - only therapists can record progress checks.
 
+## Station hardware and camera
+
+Firmware for the ESP32-S3 and the motor Arduino, plus the Python camera program,
+are in [`station/`](station/README.md). In the app, the therapist picks the real station
+or demo mode from the menu (**Station settings**).
+
 ## Data model (Firestore)
 
 ```
 users/{uid}                     role (therapist | patient), name, email
 patients/{patientId}            profile, injury, target, phase, therapistId
   ├── progress/{entryId}        date, flexion, extensionLag, pain, swelling, phase
+  ├── live/current              running, angleDeg, reps, stopRequested (during a session)
   └── sessions/{sessionId}      measure {leftPct, rightPct, totalKg},
                                 motor {reps, maxAngleDeg, peakForceN, durationS, endedBy},
                                 exercises [{code, status, reps}], note, durationS
@@ -151,15 +159,18 @@ patients/{patientId}            profile, injury, target, phase, therapistId
 - [x] Therapist and patient accounts (Firebase)
 - [x] Patient files, progress checks and charts
 - [x] Arabic / English
-- [x] 4-step station session (runs on simulated station data for now)
-- [ ] Live Wi-Fi link between the app and the ESP32-S3
-- [ ] Motor control based on the measured left/right split
-- [ ] Camera exercise tracking on the laptop (Python)
+- [x] 4-step station session
+- [x] Wi-Fi link between the app and the ESP32-S3 (demo mode still available)
+- [x] Motor range, reps and speed per patient
+- [x] Camera exercise tracking on the laptop (Python + MediaPipe)
+- [x] Patient stop button during a session, session trend charts
+- [ ] Motor assistance based on the measured left/right split
 - [ ] Live camera view for the therapist in the app
 
 ## Team
 
-Shahd Dwekat & Dana Samaro
+LIRA graduation project team.
+
 ---
 
 <p align="center"><sub>Built with Flutter and Firebase</sub></p>

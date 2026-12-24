@@ -47,6 +47,9 @@ dependencies:
   # Remembers the chosen language (Arabic / English)
   shared_preferences: ^2.3.2
 
+  # Live link to the ESP32 station and to the camera program on the laptop
+  web_socket_channel: ^3.0.1
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

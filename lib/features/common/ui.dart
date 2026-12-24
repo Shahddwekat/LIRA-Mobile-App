@@ -307,11 +307,20 @@ class LanguageButton extends ConsumerWidget {
 
 /// The "⋮" account menu: language, change password, sign out.
 class AccountMenu extends ConsumerWidget {
-  const AccountMenu({super.key, required this.onChangePassword, required this.onSignOut, this.onDark = false});
+  const AccountMenu({
+    super.key,
+    required this.onChangePassword,
+    required this.onSignOut,
+    this.onDark = false,
+    this.onStationSettings,
+  });
 
   final VoidCallback onChangePassword;
   final VoidCallback onSignOut;
   final bool onDark;
+
+  /// Therapist only: choose demo mode or the real station.
+  final VoidCallback? onStationSettings;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -322,9 +331,12 @@ class AccountMenu extends ConsumerWidget {
         if (v == 'lang') ref.read(localeProvider.notifier).toggle();
         if (v == 'password') onChangePassword();
         if (v == 'logout') onSignOut();
+        if (v == 'station') onStationSettings?.call();
       },
       itemBuilder: (_) => [
         PopupMenuItem(value: 'lang', child: ListTile(leading: const Icon(Icons.translate), title: Text(s.switchLanguage))),
+        if (onStationSettings != null)
+          PopupMenuItem(value: 'station', child: ListTile(leading: const Icon(Icons.router_outlined), title: Text(s.stationSettings))),
         PopupMenuItem(value: 'password', child: ListTile(leading: const Icon(Icons.lock_outline), title: Text(s.changePassword))),
         PopupMenuItem(value: 'logout', child: ListTile(leading: const Icon(Icons.logout), title: Text(s.signOut))),
       ],

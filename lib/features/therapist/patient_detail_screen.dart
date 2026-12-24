@@ -173,7 +173,7 @@ class PatientDetailScreen extends ConsumerWidget {
                   ),
                   ListView(
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 100),
-                    children: [SectionCard(child: SessionsList(patientId: p.id))],
+                    children: [SessionTrends(patientId: p.id), SectionCard(child: SessionsList(patientId: p.id))],
                   ),
                 ]),
               ),

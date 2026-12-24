@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,6 +8,7 @@ import '../../core/firebase_providers.dart';
 import '../../core/l10n.dart';
 import '../../core/theme.dart';
 import '../common/ui.dart';
+import '../therapist/progress_widgets.dart';
 
 /// Session history of one patient. Used by both the therapist and the patient.
 /// Sessions are written to patients/{id}/sessions by the station session screen.
@@ -92,5 +95,67 @@ class SessionsList extends ConsumerWidget {
       parts.add(s.exercisesDone(done, ex.length));
     }
     return parts.isEmpty ? '—' : parts.join(' · ');
+  }
+}
+
+/// Charts of the station sessions: weight on the injured leg and max knee angle.
+class SessionTrends extends ConsumerWidget {
+  const SessionTrends({super.key, required this.patientId});
+
+  final String patientId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = S.of(context);
+    final sessions = ref.watch(patientSessionsProvider(patientId)).valueOrNull ?? const [];
+
+    final share = <(DateTime, double)>[];
+    final angle = <(DateTime, double)>[];
+    for (final x in sessions) {
+      final at = (x['startedAt'] as Timestamp?)?.toDate();
+      if (at == null) continue;
+      final m = x['measure'] as Map<String, dynamic>?;
+      final leg = x['injuredLeg'] as String?;
+      if (m != null && (leg == 'L' || leg == 'R')) {
+        final v = (m[leg == 'L' ? 'leftPct' : 'rightPct'] as num?)?.toDouble();
+        if (v != null) share.add((at, v));
+      }
+      final a = ((x['motor'] as Map<String, dynamic>?)?['maxAngleDeg'] as num?)?.toDouble();
+      if (a != null) angle.add((at, a));
+    }
+    share.sort((a, b) => a.$1.compareTo(b.$1));
+    angle.sort((a, b) => a.$1.compareTo(b.$1));
+
+    if (share.length < 2 && angle.length < 2) {
+      return sessions.isEmpty
+          ? const SizedBox.shrink()
+          : Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Text(s.needTwoSessions, style: const TextStyle(color: LiraColors.muted)),
+            );
+    }
+
+    Widget chart(String title, List<(DateTime, double)> pts, double minY, double maxY, Color color, String unit) =>
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: SectionCard(
+            title: title,
+            icon: Icons.show_chart_rounded,
+            child: LineChart(points: pts, minY: minY, maxY: maxY, color: color, unit: unit),
+          ),
+        );
+
+    double top(List<(DateTime, double)> p, double floor) =>
+        p.isEmpty ? floor : math.max(floor, (p.map((e) => e.$2).reduce(math.max) / 10).ceil() * 10.0 + 10);
+
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Text(s.acrossSessions,
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: LiraColors.greenDark)),
+      ),
+      if (share.length >= 2) chart(s.injuredShare, share, 0, 60, LiraColors.right, '%'),
+      if (angle.length >= 2) chart(s.maxAngleOverSessions, angle, 0, top(angle, 90), LiraColors.green, '°'),
+    ]);
   }
 }

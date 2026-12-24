@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -73,6 +74,9 @@ class _PatientBody extends ConsumerWidget {
         menu,
       ]),
       const SizedBox(height: 18),
+
+      // ---- live session: shown only while the motor runs ----
+      _LiveSessionCard(patientId: p.id),
 
       // ---- target ----
       HeroCard(
@@ -166,5 +170,90 @@ class _PatientBody extends ConsumerWidget {
 
       SectionCard(title: s.mySessions, icon: Icons.timeline, child: SessionsList(patientId: p.id)),
     ]);
+  }
+}
+
+
+/// While the therapist runs the motor, the patient sees it here and can stop it.
+class _LiveSessionCard extends ConsumerStatefulWidget {
+  const _LiveSessionCard({required this.patientId});
+
+  final String patientId;
+
+  @override
+  ConsumerState<_LiveSessionCard> createState() => _LiveSessionCardState();
+}
+
+class _LiveSessionCardState extends ConsumerState<_LiveSessionCard> {
+  bool _sending = false;
+
+  Future<void> _stop() async {
+    final s = S.of(context);
+    setState(() => _sending = true);
+    try {
+      await ref.read(patientRepositoryProvider).requestStop(widget.patientId);
+    } catch (e) {
+      if (mounted) showSnack(context, s.error(e), error: true);
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = S.of(context);
+    final d = ref.watch(patientLiveProvider(widget.patientId)).valueOrNull;
+    if (d == null || d['running'] != true) return const SizedBox.shrink();
+    // Ignore an old status (e.g. the therapist's app closed without ending it).
+    final updated = (d['updatedAt'] as Timestamp?)?.toDate();
+    if (updated != null && DateTime.now().difference(updated) > const Duration(seconds: 20)) {
+      return const SizedBox.shrink();
+    }
+    final requested = d['stopRequested'] == true;
+    final angle = (d['angleDeg'] as num?)?.round() ?? 0;
+    final reps = (d['reps'] as num?)?.toInt() ?? 0;
+    final target = (d['targetReps'] as num?)?.toInt() ?? 0;
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: LiraColors.danger.withAlpha(90), width: 1.5),
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
+            const Icon(Icons.sync_rounded, color: LiraColors.green),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(s.liveSessionNow,
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: LiraColors.greenDark)),
+            ),
+          ]),
+          const SizedBox(height: 12),
+          Row(children: [
+            Expanded(child: StatTile(icon: Icons.architecture_rounded, value: '$angle°', label: s.kneeAngle)),
+            const SizedBox(width: 10),
+            Expanded(child: StatTile(icon: Icons.repeat_rounded, value: '$reps / $target', label: s.reps)),
+          ]),
+          const SizedBox(height: 14),
+          FilledButton.icon(
+            onPressed: requested || _sending ? null : _stop,
+            icon: const Icon(Icons.pan_tool_rounded),
+            label: Text(requested ? s.stopSent : s.stopMotorPatient),
+            style: FilledButton.styleFrom(
+              backgroundColor: LiraColors.danger,
+              foregroundColor: Colors.white,
+              minimumSize: const Size.fromHeight(60),
+              textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(s.stopHint, textAlign: TextAlign.center, style: const TextStyle(color: LiraColors.muted, fontSize: 12)),
+        ]),
+      ),
+    );
   }
 }

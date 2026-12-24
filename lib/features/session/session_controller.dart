@@ -66,6 +66,7 @@ class SessionController extends Notifier<SessionState> {
   StreamSubscription<ConnectionStatus>? _connSub;
   StreamSubscription<LiveReading>? _readingSub;
   final _buffer = <LiveReading>[];
+  bool _motorWasActive = false;
 
   @override
   SessionState build() {
@@ -81,6 +82,7 @@ class SessionController extends Notifier<SessionState> {
   Future<void> start(SessionConfig config) async {
     if (!state.canStart) return;
     _buffer.clear();
+    _motorWasActive = false;
     state = SessionState(
       status: SessionStatus.starting,
       connection: state.connection,
@@ -132,6 +134,11 @@ class SessionController extends Notifier<SessionState> {
       _stopListening();
       state = state.copyWith(status: SessionStatus.estopped, summary: _buildSummary());
     } else if (r.reps >= state.config!.targetReps) {
+      stop();
+    } else if (r.motorState != MotorState.idle) {
+      _motorWasActive = true;
+    } else if (_motorWasActive) {
+      // The station went back to idle on its own (finished, lost link, or a fault).
       stop();
     }
   }

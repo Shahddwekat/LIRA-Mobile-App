@@ -7,7 +7,7 @@ import '../../core/theme.dart';
 import '../../data/models/patient.dart';
 import '../common/change_password_dialog.dart';
 import '../common/ui.dart';
-import '../session/balance_session_screen.dart';
+import '../therapist/progress_widgets.dart';
 import 'sessions_list.dart';
 
 /// Patient home: their plan (read-only, set by the therapist), start a session, history.
@@ -115,14 +115,54 @@ class _PatientBody extends ConsumerWidget {
       ]),
       const SizedBox(height: 16),
 
-      // ---- start ----
-      FilledButton.icon(
-        onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => BalanceSessionScreen(patient: p))),
-        icon: const Icon(Icons.play_arrow_rounded, size: 28),
-        label: Text(s.startSession),
-        style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(60)),
+      // ---- sessions are run by the therapist at the station ----
+      Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)),
+        child: Row(children: [
+          const Icon(Icons.info_outline_rounded, color: LiraColors.sage),
+          const SizedBox(width: 10),
+          Expanded(child: Text(s.patientViewSessionsHint, style: const TextStyle(color: LiraColors.muted))),
+        ]),
       ),
       const SizedBox(height: 16),
+
+      // ---- my progress (read only; the therapist records it) ----
+      SectionCard(
+        title: s.myProgress,
+        icon: Icons.insights_outlined,
+        trailing: const Icon(Icons.chevron_right_rounded, color: LiraColors.sage),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => Scaffold(
+                appBar: AppBar(title: Text(s.myProgress)),
+                body: ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                  children: [ProgressView(patientId: p.id, editable: false)],
+                ),
+              ),
+            ),
+          ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            PhaseBar(phase: p.phase),
+            if (p.lastFlexion != null || p.lastPain != null) ...[
+              const SizedBox(height: 12),
+              Row(children: [
+                if (p.lastFlexion != null)
+                  Expanded(child: StatTile(icon: Icons.straighten_rounded, value: '${p.lastFlexion}°', label: s.flexion)),
+                if (p.lastFlexion != null && p.lastPain != null) const SizedBox(width: 10),
+                if (p.lastPain != null)
+                  Expanded(
+                    child: StatTile(icon: Icons.healing_outlined, value: '${p.lastPain}/10', label: s.pain),
+                  ),
+              ]),
+            ],
+          ]),
+        ),
+      ),
 
       SectionCard(title: s.mySessions, icon: Icons.timeline, child: SessionsList(patientId: p.id)),
     ]);

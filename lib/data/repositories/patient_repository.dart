@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../models/patient.dart';
+import '../models/progress_entry.dart';
 
 class PatientRepository {
   PatientRepository(this._db);
@@ -51,4 +52,45 @@ class PatientRepository {
       .limit(50)
       .snapshots()
       .map((s) => s.docs.map((d) => {'id': d.id, ...d.data()}).toList());
+
+  // ---------------------------------------------------------------- progress
+
+  CollectionReference<Map<String, dynamic>> _progress(String patientId) =>
+      _patients.doc(patientId).collection('progress');
+
+  /// Progress checks of a patient, oldest first (for charts and timeline).
+  Stream<List<ProgressEntry>> watchProgress(String patientId) => _progress(patientId)
+      .orderBy('date')
+      .limit(200)
+      .snapshots()
+      .map((s) => s.docs.map(ProgressEntry.fromDoc).toList());
+
+  /// Adds (or, with an id, replaces) a progress check, then refreshes the copy of
+  /// the latest values kept on the patient (phase, flexion, pain) for the list.
+  Future<void> saveProgress(String patientId, ProgressEntry e) async {
+    final data = {...e.toMap(), 'updatedAt': FieldValue.serverTimestamp()};
+    if (e.id.isEmpty) {
+      await _progress(patientId).add({...data, 'createdAt': FieldValue.serverTimestamp()});
+    } else {
+      await _progress(patientId).doc(e.id).set(data, SetOptions(merge: true));
+    }
+    await _refreshLatest(patientId);
+  }
+
+  Future<void> deleteProgress(String patientId, String entryId) async {
+    await _progress(patientId).doc(entryId).delete();
+    await _refreshLatest(patientId);
+  }
+
+  Future<void> _refreshLatest(String patientId) async {
+    final q = await _progress(patientId).orderBy('date', descending: true).limit(1).get();
+    final latest = q.docs.isEmpty ? null : ProgressEntry.fromDoc(q.docs.first);
+    await _patients.doc(patientId).update({
+      'phase': latest?.phase,
+      'lastFlexion': latest?.flexion,
+      'lastPain': latest?.pain,
+      'lastProgressAt': latest == null ? null : Timestamp.fromDate(latest.date),
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+  }
 }

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/models/app_user.dart';
 import '../data/models/patient.dart';
+import '../data/models/progress_entry.dart';
 import '../data/repositories/auth_repository.dart';
 import '../data/repositories/patient_repository.dart';
 
@@ -61,4 +62,9 @@ final patientSessionsProvider =
     StreamProvider.autoDispose.family<List<Map<String, dynamic>>, String>((ref, id) {
   if (ref.watch(_signedInUidProvider) == null) return Stream.value(const []);
   return ref.watch(patientRepositoryProvider).watchSessions(id);
+});
+
+final patientProgressProvider = StreamProvider.autoDispose.family<List<ProgressEntry>, String>((ref, id) {
+  if (ref.watch(_signedInUidProvider) == null) return Stream.value(const []);
+  return ref.watch(patientRepositoryProvider).watchProgress(id);
 });

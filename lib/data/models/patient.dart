@@ -12,6 +12,21 @@ extension InjuredLegX on InjuredLeg {
       };
 }
 
+/// Codes stored in Firestore. Their Arabic/English labels live in core/l10n.dart.
+class InjuryCodes {
+  /// How the injury happened.
+  static const causes = ['sport', 'fall', 'accident', 'other'];
+
+  /// ACL graft used in the surgery.
+  static const grafts = ['hamstring', 'patellar', 'quadriceps', 'allograft', 'other'];
+
+  /// Injuries that came with the ACL tear.
+  static const associated = ['meniscus_medial', 'meniscus_lateral', 'mcl', 'lcl', 'pcl', 'cartilage'];
+
+  /// Rehab phases 1–5.
+  static const phases = [1, 2, 3, 4, 5];
+}
+
 /// Stored in patients/{patientId} (same id as the patient's login uid).
 /// Only the therapist can change it; the patient can read it.
 class Patient {
@@ -26,9 +41,17 @@ class Patient {
     this.tolerancePct = 5,
     this.age,
     this.phone,
+    this.injuryDate,
+    this.injuryCause,
     this.surgeryDate,
+    this.graftType,
+    this.associatedInjuries = const [],
     this.notes = '',
     this.active = true,
+    this.phase,
+    this.lastFlexion,
+    this.lastPain,
+    this.lastProgressAt,
     this.createdAt,
     this.updatedAt,
   });
@@ -39,7 +62,7 @@ class Patient {
   final String therapistId;
   final String therapistName;
 
-  /// Rehab settings
+  // ---- platform plan ----
   final InjuredLeg injuredLeg;
 
   /// Target % of body weight on the injured leg (20–50).
@@ -48,14 +71,34 @@ class Patient {
   /// Allowed ± around the target (5 or 10).
   final int tolerancePct;
 
-  /// Personal / clinical info
+  // ---- personal ----
   final int? age;
   final String? phone;
+
+  // ---- injury & surgery ----
+  final DateTime? injuryDate;
+
+  /// One of InjuryCodes.causes.
+  final String? injuryCause;
   final DateTime? surgeryDate;
+
+  /// One of InjuryCodes.grafts.
+  final String? graftType;
+
+  /// Any of InjuryCodes.associated.
+  final List<String> associatedInjuries;
+
+  /// Restrictions and medical notes (free text).
   final String notes;
 
   /// false = archived (hidden from the main list, can't be deleted).
   final bool active;
+
+  // ---- copy of the latest progress entry (written with each entry) ----
+  final int? phase;
+  final int? lastFlexion;
+  final int? lastPain;
+  final DateTime? lastProgressAt;
 
   final DateTime? createdAt;
   final DateTime? updatedAt;
@@ -74,6 +117,7 @@ class Patient {
   factory Patient.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
     final d = doc.data() ?? const {};
     DateTime? ts(Object? v) => v is Timestamp ? v.toDate() : null;
+    int? i(Object? v) => (v as num?)?.toInt();
     return Patient(
       id: doc.id,
       name: (d['name'] as String?) ?? '',
@@ -81,60 +125,44 @@ class Patient {
       therapistId: (d['therapistId'] as String?) ?? '',
       therapistName: (d['therapistName'] as String?) ?? '',
       injuredLeg: InjuredLegX.fromCode(d['injuredLeg'] as String?),
-      targetPct: (d['targetPct'] as num?)?.toInt() ?? 50,
-      tolerancePct: (d['tolerancePct'] as num?)?.toInt() ?? 5,
-      age: (d['age'] as num?)?.toInt(),
+      targetPct: i(d['targetPct']) ?? 50,
+      tolerancePct: i(d['tolerancePct']) ?? 5,
+      age: i(d['age']),
       phone: d['phone'] as String?,
+      injuryDate: ts(d['injuryDate']),
+      injuryCause: d['injuryCause'] as String?,
       surgeryDate: ts(d['surgeryDate']),
+      graftType: d['graftType'] as String?,
+      associatedInjuries: ((d['associatedInjuries'] as List?) ?? const []).whereType<String>().toList(),
       notes: (d['notes'] as String?) ?? '',
       active: (d['active'] as bool?) ?? true,
+      phase: i(d['phase']),
+      lastFlexion: i(d['lastFlexion']),
+      lastPain: i(d['lastPain']),
+      lastProgressAt: ts(d['lastProgressAt']),
       createdAt: ts(d['createdAt']),
       updatedAt: ts(d['updatedAt']),
     );
   }
 
-  /// Fields the therapist edits. (id, username, therapist and timestamps are handled separately.)
-  Map<String, dynamic> editableFields() => {
-        'name': name,
-        'injuredLeg': injuredLeg.code,
-        'targetPct': injuredLeg == InjuredLeg.none ? 50 : targetPct,
-        'tolerancePct': tolerancePct,
-        'age': age,
-        'phone': phone,
-        'surgeryDate': surgeryDate == null ? null : Timestamp.fromDate(surgeryDate!),
-        'notes': notes,
-        'active': active,
-      };
-
-  Patient copyWith({
-    String? name,
-    InjuredLeg? injuredLeg,
-    int? targetPct,
-    int? tolerancePct,
-    int? age,
-    String? phone,
-    DateTime? surgeryDate,
-    String? notes,
-    bool? active,
-    bool clearAge = false,
-    bool clearPhone = false,
-    bool clearSurgeryDate = false,
-  }) =>
-      Patient(
-        id: id,
-        name: name ?? this.name,
-        username: username,
-        therapistId: therapistId,
-        therapistName: therapistName,
-        injuredLeg: injuredLeg ?? this.injuredLeg,
-        targetPct: targetPct ?? this.targetPct,
-        tolerancePct: tolerancePct ?? this.tolerancePct,
-        age: clearAge ? null : (age ?? this.age),
-        phone: clearPhone ? null : (phone ?? this.phone),
-        surgeryDate: clearSurgeryDate ? null : (surgeryDate ?? this.surgeryDate),
-        notes: notes ?? this.notes,
-        active: active ?? this.active,
-        createdAt: createdAt,
-        updatedAt: updatedAt,
-      );
+  /// Fields the therapist edits in the add/edit steps.
+  /// (id, username, therapist, progress copy and timestamps are handled separately.)
+  Map<String, dynamic> editableFields() {
+    Timestamp? t(DateTime? d) => d == null ? null : Timestamp.fromDate(d);
+    return {
+      'name': name,
+      'injuredLeg': injuredLeg.code,
+      'targetPct': injuredLeg == InjuredLeg.none ? 50 : targetPct,
+      'tolerancePct': tolerancePct,
+      'age': age,
+      'phone': phone,
+      'injuryDate': t(injuryDate),
+      'injuryCause': injuryCause,
+      'surgeryDate': t(surgeryDate),
+      'graftType': graftType,
+      'associatedInjuries': associatedInjuries,
+      'notes': notes,
+      'active': active,
+    };
+  }
 }

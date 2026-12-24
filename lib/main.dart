@@ -42,6 +42,16 @@ class LiraApp extends ConsumerWidget {
           GlobalCupertinoLocalizations.delegate,
         ],
         theme: buildLiraTheme(),
+        // On a laptop browser keep the app at a readable width, centred.
+        builder: (context, child) => ColoredBox(
+          color: LiraColors.mint,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1200),
+              child: child ?? const SizedBox.shrink(),
+            ),
+          ),
+        ),
         home: firebaseError != null ? _FirebaseMissing(error: firebaseError!) : const AuthGate(),
       );
 }

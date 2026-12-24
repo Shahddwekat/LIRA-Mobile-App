@@ -8,6 +8,9 @@ class SessionConfig {
     required this.romMaxDeg,
     required this.assistPct,
     required this.targetReps,
+    this.leftPct,
+    this.rightPct,
+    this.injuredLeg,
   });
 
   final double romMinDeg;
@@ -15,11 +18,22 @@ class SessionConfig {
   final int assistPct;
   final int targetReps;
 
+  /// Weight split measured on the platform before the motor starts.
+  /// The ESP uses it to decide how the motor moves.
+  final double? leftPct;
+  final double? rightPct;
+
+  /// 'L', 'R' or 'none'.
+  final String? injuredLeg;
+
   Map<String, dynamic> toJson() => {
         'rom_min': romMinDeg,
         'rom_max': romMaxDeg,
         'assist_pct': assistPct,
         'target_reps': targetReps,
+        if (leftPct != null) 'left_pct': double.parse(leftPct!.toStringAsFixed(1)),
+        if (rightPct != null) 'right_pct': double.parse(rightPct!.toStringAsFixed(1)),
+        if (injuredLeg != null) 'injured_leg': injuredLeg,
       };
 
   factory SessionConfig.fromJson(Map<String, dynamic> j) => SessionConfig(
@@ -27,6 +41,9 @@ class SessionConfig {
         romMaxDeg: (j['rom_max'] as num).toDouble(),
         assistPct: (j['assist_pct'] as num).toInt(),
         targetReps: (j['target_reps'] as num).toInt(),
+        leftPct: (j['left_pct'] as num?)?.toDouble(),
+        rightPct: (j['right_pct'] as num?)?.toDouble(),
+        injuredLeg: j['injured_leg'] as String?,
       );
 }
 

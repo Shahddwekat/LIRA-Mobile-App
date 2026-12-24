@@ -7,8 +7,11 @@ import 'station_repository.dart';
 
 class MockStationRepository implements StationRepository {
   MockStationRepository({this.simulateDropouts = false, this.bodyMassKg = 77}) {
-    _connectTimer = Timer(const Duration(milliseconds: 800),
-        () => _setStatus(ConnectionStatus.connected));
+    _connectTimer = Timer(const Duration(milliseconds: 800), () {
+      _setStatus(ConnectionStatus.connected);
+      // The platform streams all the time (for the measuring step), not only during the motor.
+      _timer = Timer.periodic(_tick, (_) => _emit());
+    });
   }
 
   final bool simulateDropouts;
@@ -29,6 +32,7 @@ class MockStationRepository implements StationRepository {
   int _reps = 0;
   bool _atTop = false;
   double _drift = 0;
+  bool _motorOn = false;
 
   @override
   Stream<ConnectionStatus> get connectionStatus async* {
@@ -49,20 +53,24 @@ class MockStationRepository implements StationRepository {
     _startedAt = DateTime.now();
     _reps = 0;
     _atTop = false;
-    _timer?.cancel();
-    _timer = Timer.periodic(_tick, (_) => _emit());
+    _motorOn = true;
+    _timer ??= Timer.periodic(_tick, (_) => _emit());
   }
 
   @override
-  Future<void> stopSession() async => _halt();
+  Future<void> stopSession() async {
+    _motorOn = false;
+  }
 
   @override
-  Future<void> estop() async => _halt();
+  Future<void> estop() async {
+    _motorOn = false;
+  }
 
   void _emit() {
-    final c = _config!;
-    final t = DateTime.now().difference(_startedAt!).inMilliseconds / 1000;
-    final phase = (1 - cos(2 * pi * t / _repPeriodS)) / 2; // 0 → 1 → 0
+    final c = _config ?? const SessionConfig(romMinDeg: 10, romMaxDeg: 60, assistPct: 0, targetReps: 0);
+    final t = _motorOn ? DateTime.now().difference(_startedAt!).inMilliseconds / 1000 : 0.0;
+    final phase = _motorOn ? (1 - cos(2 * pi * t / _repPeriodS)) / 2 : 0.0; // 0 → 1 → 0
 
     // Count a rep at the top, with hysteresis so noise can't double-count.
     if (!_atTop && phase > 0.97) {
@@ -72,7 +80,8 @@ class MockStationRepository implements StationRepository {
       _atTop = false;
     }
 
-    _drift = (_drift + _noise(0.01)).clamp(-0.12, 0.12);
+    // Standing still = small sway; during the motor the split moves more.
+    _drift = (_drift + _noise(_motorOn ? 0.01 : 0.0015)).clamp(-0.12, 0.12);
     final left = bodyMassKg * (0.5 + _drift);
     final right = bodyMassKg - left;
     const front = 0.52;
@@ -85,7 +94,7 @@ class MockStationRepository implements StationRepository {
       bl: left * (1 - front) + _noise(0.3),
       fr: right * front + _noise(0.3),
       br: right * (1 - front) + _noise(0.3),
-      motorState: MotorState.assisting,
+      motorState: _motorOn ? MotorState.assisting : MotorState.idle,
       targetDeg: c.romMaxDeg,
       assistPct: c.assistPct,
       reps: _reps,
@@ -96,9 +105,13 @@ class MockStationRepository implements StationRepository {
   }
 
   void _dropout() {
+    _motorOn = false;
     _halt();
     _setStatus(ConnectionStatus.disconnected);
-    Timer(const Duration(seconds: 3), () => _setStatus(ConnectionStatus.connected));
+    Timer(const Duration(seconds: 3), () {
+      _setStatus(ConnectionStatus.connected);
+      _timer = Timer.periodic(_tick, (_) => _emit());
+    });
   }
 
   void _halt() {

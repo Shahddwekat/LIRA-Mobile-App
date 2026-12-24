@@ -7,9 +7,11 @@ import '../../core/theme.dart';
 import '../../data/models/patient.dart';
 import '../common/ui.dart';
 import '../patient/sessions_list.dart';
-import 'patient_form_screen.dart';
+import '../session/session_flow_screen.dart';
+import 'patient_wizard_screen.dart';
+import 'progress_widgets.dart';
 
-/// Therapist view of one patient: plan, info, notes, sessions.
+/// Therapist view of one patient, in three tabs: Progress · File · Sessions.
 class PatientDetailScreen extends ConsumerWidget {
   const PatientDetailScreen({super.key, required this.patientId});
 
@@ -57,118 +59,193 @@ class PatientDetailScreen extends ConsumerWidget {
           );
         }
         final weeks = p.weeksSinceSurgery;
-        return Scaffold(
-          appBar: AppBar(
-            actions: [
-              IconButton.filledTonal(
-                tooltip: s.edit,
-                style: IconButton.styleFrom(backgroundColor: Colors.white),
-                icon: const Icon(Icons.edit_outlined, color: LiraColors.green),
-                onPressed: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => PatientFormScreen(existing: p)),
+        return DefaultTabController(
+          length: 3,
+          child: Scaffold(
+            appBar: AppBar(
+              actions: [
+                IconButton.filledTonal(
+                  tooltip: s.edit,
+                  style: IconButton.styleFrom(backgroundColor: Colors.white),
+                  icon: const Icon(Icons.edit_outlined, color: LiraColors.green),
+                  onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => PatientWizardScreen(existing: p)),
+                  ),
+                ),
+                PopupMenuButton<String>(
+                  onSelected: (v) {
+                    if (v == 'archive') _toggleArchive(context, ref, p);
+                  },
+                  itemBuilder: (_) => [
+                    PopupMenuItem(
+                      value: 'archive',
+                      child: ListTile(
+                        leading: Icon(p.active ? Icons.archive_outlined : Icons.unarchive_outlined),
+                        title: Text(p.active ? s.archivePatient : s.unarchivePatient),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            floatingActionButton: FloatingActionButton.extended(
+              onPressed: () => showProgressSheet(context, patientId: p.id, lastPhase: p.phase),
+              icon: const Icon(Icons.add_rounded),
+              label: Text(s.addCheck, style: const TextStyle(fontWeight: FontWeight.w700)),
+            ),
+            body: Column(children: [
+              // ---- compact hero ----
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                child: HeroCard(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    Row(children: [
+                      NameAvatar(p.name, size: 48),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text(p.name,
+                              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Colors.white)),
+                          Text(
+                            [
+                              '@${p.username}',
+                              if (weeks != null) s.weeksAfterSurgery(weeks),
+                            ].join(' · '),
+                            style: TextStyle(color: Colors.white.withAlpha(190), fontSize: 13),
+                          ),
+                        ]),
+                      ),
+                      InjuredLegChip(p.injuredLeg, onDark: true),
+                    ]),
+                    const SizedBox(height: 14),
+                    PhaseBar(phase: p.phase, onDark: true),
+                    if (p.active) ...[
+                      const SizedBox(height: 14),
+                      FilledButton.icon(
+                        onPressed: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => SessionFlowScreen(patient: p)),
+                        ),
+                        icon: const Icon(Icons.play_arrow_rounded),
+                        label: Text(s.startSessionFor),
+                      ),
+                    ],
+                  ]),
                 ),
               ),
-              PopupMenuButton<String>(
-                onSelected: (v) {
-                  if (v == 'archive') _toggleArchive(context, ref, p);
-                },
-                itemBuilder: (_) => [
-                  PopupMenuItem(
-                    value: 'archive',
-                    child: ListTile(
-                      leading: Icon(p.active ? Icons.archive_outlined : Icons.unarchive_outlined),
-                      title: Text(p.active ? s.archivePatient : s.unarchivePatient),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-          body: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
-            if (!p.active)
-              Container(
-                margin: const EdgeInsets.only(bottom: 12),
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(color: LiraColors.sageLight, borderRadius: BorderRadius.circular(16)),
-                child: Row(children: [
-                  const Icon(Icons.archive_outlined, color: LiraColors.green),
-                  const SizedBox(width: 10),
-                  Text(s.patientArchivedBanner, style: const TextStyle(color: LiraColors.greenDark)),
-                ]),
-              ),
-
-            // ---- hero: name + plan ----
-            HeroCard(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Row(children: [
-                  NameAvatar(p.name, size: 52),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(p.name,
-                          style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: Colors.white)),
-                      Text('@${p.username}',
-                          textDirection: TextDirection.ltr,
-                          style: TextStyle(color: Colors.white.withAlpha(190))),
-                    ]),
-                  ),
-                ]),
-                const SizedBox(height: 14),
-                Align(alignment: AlignmentDirectional.centerStart, child: InjuredLegChip(p.injuredLeg, onDark: true)),
-                const SizedBox(height: 18),
-                TargetSplitBar(targetLeftPct: p.targetLeftPct, tolerancePct: p.tolerancePct, onDark: true),
-                if (weeks != null) ...[
-                  const SizedBox(height: 16),
-                  Row(children: [
-                    Expanded(
-                      child: StatTile(
-                        onDark: true,
-                        icon: Icons.event_available_outlined,
-                        value: '$weeks',
-                        label: s.weeksLabel,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: StatTile(
-                        onDark: true,
-                        icon: Icons.flag_outlined,
-                        value: p.injuredLeg == InjuredLeg.none ? '50%' : '${p.targetPct}%',
-                        label: s.targetOnInjured,
-                      ),
-                    ),
+              if (!p.active)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  child: Row(children: [
+                    const Icon(Icons.archive_outlined, size: 16, color: LiraColors.muted),
+                    const SizedBox(width: 6),
+                    Text(s.patientArchivedBanner, style: const TextStyle(color: LiraColors.muted)),
                   ]),
-                ],
-              ]),
-            ),
-            const SizedBox(height: 14),
+                ),
 
-            SectionCard(
-              title: s.personalInfo,
-              icon: Icons.badge_outlined,
-              child: Column(children: [
-                InfoRow(s.username, p.username, ltrValue: true),
-                InfoRow(s.age, p.age?.toString() ?? s.dash),
-                InfoRow(s.phone, (p.phone ?? '').isEmpty ? s.dash : p.phone!, ltrValue: true),
-                InfoRow(s.surgeryDate, formatDate(p.surgeryDate)),
-                if (weeks != null) InfoRow(s.sinceSurgery, s.weeks(weeks)),
-                InfoRow(s.dateAdded, formatDate(p.createdAt)),
-                InfoRow(s.lastEdited, formatDate(p.updatedAt)),
-              ]),
-            ),
-            SectionCard(
-              title: s.therapistNotes,
-              icon: Icons.sticky_note_2_outlined,
-              child: Text(
-                p.notes.isEmpty ? s.noNotes : p.notes,
-                style: TextStyle(color: p.notes.isEmpty ? LiraColors.muted : LiraColors.greenDark, height: 1.5),
+              // ---- tabs ----
+              Container(
+                margin: const EdgeInsets.symmetric(horizontal: 16),
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)),
+                child: TabBar(
+                  dividerColor: Colors.transparent,
+                  indicatorSize: TabBarIndicatorSize.tab,
+                  indicator: BoxDecoration(color: LiraColors.green, borderRadius: BorderRadius.circular(12)),
+                  labelColor: Colors.white,
+                  unselectedLabelColor: LiraColors.muted,
+                  labelStyle: const TextStyle(fontWeight: FontWeight.w700),
+                  tabs: [Tab(text: s.progress), Tab(text: s.file), Tab(text: s.sessions)],
+                ),
               ),
-            ),
-            SectionCard(title: s.sessions, icon: Icons.timeline, child: SessionsList(patientId: p.id)),
-          ]),
+              const SizedBox(height: 10),
+              Expanded(
+                child: TabBarView(children: [
+                  ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 100),
+                    children: [ProgressView(patientId: p.id, lastPhase: p.phase)],
+                  ),
+                  ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 100),
+                    children: [_FileTab(p)],
+                  ),
+                  ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 100),
+                    children: [SectionCard(child: SessionsList(patientId: p.id))],
+                  ),
+                ]),
+              ),
+            ]),
+          ),
         );
       },
     );
+  }
+}
+
+class _FileTab extends StatelessWidget {
+  const _FileTab(this.p);
+
+  final Patient p;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = S.of(context);
+    final weeks = p.weeksSinceSurgery;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      SectionCard(
+        title: s.injuryAndSurgery,
+        icon: Icons.healing_outlined,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          InfoRow(s.injuredLeg, s.leg(p.injuredLeg)),
+          InfoRow(s.injuryDate, formatDate(p.injuryDate)),
+          InfoRow(s.howInjured, p.injuryCause == null ? s.dash : s.cause(p.injuryCause!)),
+          InfoRow(s.surgeryDate, p.surgeryDate == null ? s.noSurgeryYet : formatDate(p.surgeryDate)),
+          if (weeks != null) InfoRow(s.sinceSurgery, s.weeks(weeks)),
+          InfoRow(s.surgeryType, p.graftType == null ? s.dash : s.graft(p.graftType!)),
+          const SizedBox(height: 8),
+          Text(s.associatedInjuries, style: const TextStyle(color: LiraColors.muted)),
+          const SizedBox(height: 6),
+          if (p.associatedInjuries.isEmpty)
+            Text(s.none, style: const TextStyle(fontWeight: FontWeight.w600, color: LiraColors.greenDark))
+          else
+            Wrap(spacing: 6, runSpacing: 6, children: [
+              for (final a in p.associatedInjuries)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(color: LiraColors.mint, borderRadius: BorderRadius.circular(12)),
+                  child: Text(s.assoc(a),
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: LiraColors.green)),
+                ),
+            ]),
+        ]),
+      ),
+      SectionCard(
+        title: s.restrictions,
+        icon: Icons.sticky_note_2_outlined,
+        child: Text(
+          p.notes.isEmpty ? s.noNotes : p.notes,
+          style: TextStyle(color: p.notes.isEmpty ? LiraColors.muted : LiraColors.greenDark, height: 1.5),
+        ),
+      ),
+      SectionCard(
+        title: s.platformPlan,
+        icon: Icons.balance_rounded,
+        child: TargetSplitBar(targetLeftPct: p.targetLeftPct, tolerancePct: p.tolerancePct),
+      ),
+      SectionCard(
+        title: s.personalInfo,
+        icon: Icons.badge_outlined,
+        child: Column(children: [
+          InfoRow(s.username, p.username, ltrValue: true),
+          InfoRow(s.age, p.age?.toString() ?? s.dash),
+          InfoRow(s.phone, (p.phone ?? '').isEmpty ? s.dash : p.phone!, ltrValue: true),
+          InfoRow(s.dateAdded, formatDate(p.createdAt)),
+          InfoRow(s.lastEdited, formatDate(p.updatedAt)),
+        ]),
+      ),
+    ]);
   }
 }

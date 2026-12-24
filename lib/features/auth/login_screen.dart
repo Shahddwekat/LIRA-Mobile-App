@@ -81,20 +81,19 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 440),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                // ---- brand block ----
-                HeroCard(
-                  padding: const EdgeInsets.fromLTRB(22, 18, 22, 26),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    const Align(alignment: AlignmentDirectional.centerEnd, child: LanguageButton(onDark: true)),
-                    const SizedBox(height: 8),
-                    const Align(alignment: AlignmentDirectional.centerStart, child: LiraLogo.onDark(size: 72)),
-                    const SizedBox(height: 16),
-                    const Text('LIRA',
-                        style: TextStyle(fontSize: 34, fontWeight: FontWeight.w800, letterSpacing: 4, color: Colors.white)),
-                    Text(s.appTagline, style: TextStyle(color: Colors.white.withAlpha(200))),
-                  ]),
+                // ---- brand: logo + name, centred, no box ----
+                const Align(alignment: AlignmentDirectional.centerEnd, child: LanguageButton()),
+                const SizedBox(height: 12),
+                const Center(child: LiraLogo(size: 96)),
+                const SizedBox(height: 14),
+                const Text(
+                  'LIRA',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 38, fontWeight: FontWeight.w800, letterSpacing: 6, color: LiraColors.green),
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(height: 2),
+                Text(s.appTagline, textAlign: TextAlign.center, style: const TextStyle(color: LiraColors.muted)),
+                const SizedBox(height: 36),
 
                 Text(s.welcomeBack,
                     style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: LiraColors.greenDark)),

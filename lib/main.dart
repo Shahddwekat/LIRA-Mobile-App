@@ -7,6 +7,7 @@ import 'core/firebase_providers.dart';
 import 'core/l10n.dart';
 import 'core/theme.dart';
 import 'features/auth/login_screen.dart';
+import 'features/common/lira_logo.dart';
 import 'features/common/ui.dart';
 import 'features/patient/patient_home_screen.dart';
 import 'features/therapist/patients_list_screen.dart';
@@ -87,7 +88,13 @@ class _Loading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => const Scaffold(
-        body: Center(child: CircularProgressIndicator(color: LiraColors.green)),
+        body: Center(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            LiraLogo(size: 96),
+            SizedBox(height: 24),
+            SizedBox(width: 28, height: 28, child: CircularProgressIndicator(strokeWidth: 3, color: LiraColors.green)),
+          ]),
+        ),
       );
 }
 

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/firebase_providers.dart';
 import '../../core/l10n.dart';
 import '../../core/theme.dart';
+import '../common/lira_logo.dart';
 import '../common/ui.dart';
 import 'therapist_signup_screen.dart';
 
@@ -86,13 +87,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     const Align(alignment: AlignmentDirectional.centerEnd, child: LanguageButton(onDark: true)),
                     const SizedBox(height: 8),
-                    Container(
-                      width: 64,
-                      height: 64,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(color: LiraColors.peach, borderRadius: BorderRadius.circular(20)),
-                      child: const Icon(Icons.accessibility_new_rounded, size: 36, color: LiraColors.onPeach),
-                    ),
+                    const Align(alignment: AlignmentDirectional.centerStart, child: LiraLogo.onDark(size: 72)),
                     const SizedBox(height: 16),
                     const Text('LIRA',
                         style: TextStyle(fontSize: 34, fontWeight: FontWeight.w800, letterSpacing: 4, color: Colors.white)),

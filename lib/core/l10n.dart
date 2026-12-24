@@ -214,6 +214,47 @@ class S {
   String minutes(String mmss) => tr('$mmss دقيقة', '$mmss min');
   String inTarget(int pct) => tr('ضمن الهدف $pct%', '$pct% in target');
 
+  // ---- live balance session ----
+  String get balanceSession => tr('جلسة التوازن', 'Balance session');
+  String get stationConnecting => tr('جاري الاتصال بالمحطة...', 'Connecting to the station...');
+  String get stationConnected => tr('المحطة متصلة', 'Station connected');
+  String get stationDisconnected => tr('المحطة غير متصلة', 'Station disconnected');
+  String get pressStart => tr('اضغط "ابدأ" وقف على المنصة', 'Press "Start" and stand on the platform');
+  String get stepOnPlatform => tr('اصعد على المنصة', 'Step on the platform');
+  String get greatInTarget => tr('ممتاز، ضمن الهدف', 'Great, on target');
+  String get moreOnInjured => tr('حمّل وزن أكثر على الرجل المصابة', 'Put more weight on the injured leg');
+  String get lessOnInjured => tr('خفّف الوزن عن الرجل المصابة', 'Take some weight off the injured leg');
+  String moreOn(String side) => tr('حمّل أكثر على القدم $side', 'Put more weight on your ${side.toLowerCase()} foot');
+  String offTarget(String pct) => tr('الفرق عن الهدف $pct%', '$pct% off target');
+  String get start => tr('ابدأ', 'Start');
+  String get stop => tr('إنهاء', 'Stop');
+  String get emergencyStop => tr('إيقاف طوارئ', 'E-STOP');
+  String get sessionTime => tr('مدة الجلسة', 'Session time');
+  String get last30s => tr('آخر 30 ثانية', 'Last 30 seconds');
+  String get targetZone => tr('منطقة الهدف', 'Target zone');
+  String get challenge30 => tr('تحدي 30 ثانية', '30-second challenge');
+  String get challengeHint => tr('اوقف ضمن الهدف لتعبّي الدائرة', 'Stay on target to fill the circle');
+  String get challengeKeepGoing => tr('ممتاز، كمّل هيك...', 'Great, keep going...');
+  String get challengeBack => tr('ارجع لمنطقة الهدف', 'Get back to the target zone');
+  String get challengeDone => tr('أحسنت! ثبتّ 30 ثانية ضمن الهدف', 'Well done! 30 seconds on target');
+  String get secondsLeft => tr('ثانية متبقية', 'seconds left');
+  String get restart => tr('إعادة', 'Restart');
+  String get sessionSummary => tr('ملخص الجلسة', 'Session summary');
+  String get duration => tr('المدة', 'Duration');
+  String get timeInTarget => tr('الوقت ضمن الهدف', 'Time on target');
+  String get avgSplit => tr('متوسط التوزيع', 'Average split');
+  String get maxOffTarget => tr('أكبر ابتعاد عن الهدف', 'Biggest miss');
+  String get challengeCompleted => tr('التحدي: نجح', 'Challenge: completed');
+  String get sessionSaved => tr('تم حفظ الجلسة', 'Session saved');
+  String get sessionNotSaved => tr('ما انحفظت الجلسة', "Session wasn't saved");
+  String get close => tr('إغلاق', 'Close');
+  String get leaveSessionQ => tr('إنهاء الجلسة والخروج؟', 'End the session and leave?');
+  String get leaveSessionBody =>
+      tr('الجلسة لسا شغالة. إذا طلعت، بتنتهي وبينحفظ ملخصها.', 'The session is still running. Leaving ends it and saves the summary.');
+  String get endAndLeave => tr('إنهاء وخروج', 'End and leave');
+  String get injuredTag => tr('مصابة', 'injured');
+  String get demoData => tr('بيانات تجريبية (المحطة غير موصولة بعد)', 'Demo data (station not connected yet)');
+
   // ---- app start ----
   String get firebaseNotConfigured => tr('Firebase غير مُعدّ بعد.', 'Firebase is not configured yet.');
   String get couldNotLoadAccount => tr('تعذّر تحميل الحساب', "Couldn't load the account");

@@ -7,7 +7,7 @@ import '../../core/theme.dart';
 import '../../data/models/patient.dart';
 import '../common/change_password_dialog.dart';
 import '../common/ui.dart';
-import '../session/debug_session_screen.dart';
+import '../session/balance_session_screen.dart';
 import 'sessions_list.dart';
 
 /// Patient home: their plan (read-only, set by the therapist), start a session, history.
@@ -117,8 +117,7 @@ class _PatientBody extends ConsumerWidget {
 
       // ---- start ----
       FilledButton.icon(
-        // Temporary: opens the existing debug session screen until the real session screen is built.
-        onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DebugSessionScreen())),
+        onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => BalanceSessionScreen(patient: p))),
         icon: const Icon(Icons.play_arrow_rounded, size: 28),
         label: Text(s.startSession),
         style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(60)),

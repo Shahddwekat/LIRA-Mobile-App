@@ -36,7 +36,14 @@ class PatientRepository {
         'updatedAt': FieldValue.serverTimestamp(),
       });
 
-  /// Session summaries of a patient (filled later by the session screen).
+  /// Saves a finished session's summary under patients/{id}/sessions.
+  Future<void> addSession(String patientId, Map<String, dynamic> summary) =>
+      _patients.doc(patientId).collection('sessions').add({
+        ...summary,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+
+  /// Session summaries of a patient, newest first.
   Stream<List<Map<String, dynamic>>> watchSessions(String patientId) => _patients
       .doc(patientId)
       .collection('sessions')

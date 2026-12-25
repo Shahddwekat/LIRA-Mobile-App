@@ -8,6 +8,12 @@
 
 The platform Arduino (#1) keeps its own sketch. It sends `L:<%>,R:<%>,T:<kg>` and tares on `t`.
 
+## Testing at home (ESP32 only)
+
+In `LIRA_ESP32.ino` set `SIMULATE = true` and your home Wi-Fi name and password. The ESP then makes up platform
+readings and moves a pretend motor, so the app can be tested end to end without the Arduinos.
+The BOOT button steps the pretend patient on and off the platform. Set `SIMULATE = false` at the real station.
+
 ## Wiring
 
 ```

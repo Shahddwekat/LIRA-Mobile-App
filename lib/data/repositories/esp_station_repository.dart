@@ -54,12 +54,24 @@ class EspStationRepository implements StationRepository {
     _statusCtrl.add(s);
   }
 
+  bool _connecting = false;
+
   Future<void> _connect() async {
-    if (_disposed) return;
-    _setStatus(ConnectionStatus.connecting);
+    if (_disposed || _connecting || _channel != null) return;
+    _connecting = true;
     try {
-      final ch = WebSocketChannel.connect(uri);
-      await ch.ready.timeout(const Duration(seconds: 4));
+      await _tryConnect();
+    } finally {
+      _connecting = false;
+    }
+  }
+
+  Future<void> _tryConnect() async {
+    _setStatus(ConnectionStatus.connecting);
+    WebSocketChannel? ch;
+    try {
+      ch = WebSocketChannel.connect(uri);
+      await ch.ready.timeout(const Duration(seconds: 6));
       if (_disposed) {
         ch.sink.close();
         return;
@@ -70,6 +82,11 @@ class EspStationRepository implements StationRepository {
       _pingTimer = Timer.periodic(const Duration(seconds: 1), (_) => _send({'cmd': 'ping'}));
       _setStatus(ConnectionStatus.connected);
     } catch (_) {
+      // Close this attempt too, or it may still open later and take one of the
+      // station's 5 connection places without ever being used.
+      try {
+        ch?.sink.close();
+      } catch (_) {}
       _onClosed();
     }
   }
@@ -78,6 +95,9 @@ class EspStationRepository implements StationRepository {
     _pingTimer?.cancel();
     _sub?.cancel();
     _sub = null;
+    try {
+      _channel?.sink.close();
+    } catch (_) {}
     _channel = null;
     _pendingStart?.completeError(StateError('Station disconnected'));
     _pendingStart = null;
@@ -100,6 +120,7 @@ class EspStationRepository implements StationRepository {
     }
     switch (m['type']) {
       case 'reading':
+        _setStatus(ConnectionStatus.connected);
         // The ESP has no real clock: stamp it with the time we received it.
         m['ts'] = DateTime.now().millisecondsSinceEpoch;
         try {

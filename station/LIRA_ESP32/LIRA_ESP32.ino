@@ -37,6 +37,12 @@
 #include <ESPmDNS.h>
 
 // ---------------------------------------------------------------- settings
+// true  = test at home with the ESP alone: it makes up platform readings and moves a
+//         pretend motor, so the app works end to end over the real Wi-Fi.
+//         Press the BOOT button to step on / off the pretend platform.
+// false = real station with both Arduinos connected.
+const bool SIMULATE = true;
+
 const char* WIFI_SSID     = "GP";          // same Wi-Fi as the laptop
 const char* WIFI_PASSWORD = "123456789";
 const char* MDNS_NAME     = "lira";        // → lira.local
@@ -106,7 +112,111 @@ String jsonString(const String& json, const char* key) {
   return json.substring(a + 1, b);
 }
 
+// ---------------------------------------------------------------- simulation (SIMULATE = true)
+void parsePlatformLine(const String& line);
+void parseMotorLine(const String& line);
+
+const int BOOT_PIN = 0;
+bool  simOnPlatform = true;
+float simDrift = 0;
+enum SimState { SIM_IDLE, SIM_UP, SIM_DOWN, SIM_HOLD_TOP, SIM_HOLD_BOTTOM, SIM_ESTOP };
+SimState simState = SIM_IDLE;
+float simAngle = 10, simMin = 10, simMax = 60, simSpeed = 8;
+int   simReps = 0, simTarget = 10;
+bool  simWasTop = false;
+unsigned long simHoldMs = 0, simLastK = 0, simLastStep = 0, simLastReport = 0, simLastPlatform = 0;
+bool  simLastButton = HIGH;
+
+void simCommand(const String& line) {
+  char c = line.length() ? line[0] : ' ';
+  if (c == 'K') simLastK = millis();
+  else if (c == 'E') simState = SIM_ESTOP;
+  else if (c == 'X') simState = SIM_IDLE;
+  else if (c == 'S') {
+    // S,<min>,<max>,<reps>,<speed>
+    float v[4];
+    int from = 0;
+    for (int i = 0; i < 4; i++) {
+      from = line.indexOf(',', from) + 1;
+      v[i] = line.substring(from).toFloat();
+    }
+    simMin = v[0]; simMax = v[1]; simTarget = (int)v[2]; simSpeed = v[3];
+    simReps = 0;
+    simWasTop = false;
+    simLastK = millis();
+    simState = simAngle > simMin + 1 ? SIM_DOWN : SIM_UP;
+  }
+}
+
+void simLoop() {
+  unsigned long now = millis();
+
+  // BOOT button: step on / off the platform
+  bool b = digitalRead(BOOT_PIN);
+  if (b == LOW && simLastButton == HIGH) {
+    simOnPlatform = !simOnPlatform;
+    Serial.println(simOnPlatform ? "[sim] patient on the platform" : "[sim] platform empty");
+  }
+  simLastButton = b;
+
+  // platform, 10 Hz: about 45 % on the left, small sway
+  if (now - simLastPlatform >= 100) {
+    simLastPlatform = now;
+    simDrift = constrain(simDrift + random(-30, 31) / 100.0, -2.0, 2.0);
+    float l = 45 + simDrift;
+    String line = simOnPlatform ? "L:" + String(l, 1) + ",R:" + String(100 - l, 1) + ",T:72.0"
+                                : String("L:50.0,R:50.0,T:0.3");
+    parsePlatformLine(line);
+  }
+
+  // motor, 50 Hz
+  if (now - simLastStep >= 20) {
+    float dt = (now - simLastStep) / 1000.0;
+    simLastStep = now;
+    bool running = simState != SIM_IDLE && simState != SIM_ESTOP;
+    if (running && now - simLastK > 1500) {
+      simState = SIM_IDLE;
+      Serial.println("[sim] keep-alive lost, motor stopped");
+    }
+    switch (simState) {
+      case SIM_UP:
+        simAngle += simSpeed * dt;
+        if (simAngle >= simMax) { simAngle = simMax; simState = SIM_HOLD_TOP; simHoldMs = now; simWasTop = true; }
+        break;
+      case SIM_DOWN:
+        simAngle -= simSpeed * dt;
+        if (simAngle <= simMin) {
+          simAngle = simMin; simState = SIM_HOLD_BOTTOM; simHoldMs = now;
+          if (simWasTop) { simReps++; simWasTop = false; }
+        }
+        break;
+      case SIM_HOLD_TOP:
+        if (now - simHoldMs > 500) simState = SIM_DOWN;
+        break;
+      case SIM_HOLD_BOTTOM:
+        if (now - simHoldMs > 500) simState = simReps >= simTarget ? SIM_IDLE : SIM_UP;
+        break;
+      default:
+        break;
+    }
+  }
+
+  if (now - simLastReport >= 100) {
+    simLastReport = now;
+    const char* st = simState == SIM_ESTOP ? "estopped"
+                   : simState == SIM_IDLE ? "idle"
+                   : (simState == SIM_HOLD_TOP || simState == SIM_HOLD_BOTTOM) ? "holding" : "assisting";
+    parseMotorLine("A:" + String(simAngle + random(-3, 4) / 10.0, 1) + ",R:" + String(simReps) + ",S:" + st);
+  }
+}
+
 void motorSend(const String& line) {
+  if (SIMULATE) {
+    simCommand(line);
+    Serial.print("→ motor (sim): ");
+    Serial.println(line);
+    return;
+  }
   MotorSerial.print(line);
   MotorSerial.print('\n');
   Serial.print("→ motor: ");
@@ -210,7 +320,7 @@ void handleAppMessage(uint8_t client, const String& msg) {
     estopMotor("app");
     ws.sendTXT(client, "{\"type\":\"ack\",\"cmd\":\"estop\"}");
   } else if (cmd == "tare") {
-    PlatformSerial.print("t\n");
+    if (SIMULATE) simDrift = 0; else PlatformSerial.print("t\n");
     ws.sendTXT(client, "{\"type\":\"ack\",\"cmd\":\"tare\"}");
   }
   // "ping" only refreshes lastAppMsgMs
@@ -310,14 +420,22 @@ void setup() {
   http.begin();
   ws.begin();
   ws.onEvent(onWsEvent);
+  if (SIMULATE) {
+    pinMode(BOOT_PIN, INPUT_PULLUP);
+    Serial.println("SIMULATION MODE: no Arduinos needed. BOOT button = step on/off the platform.");
+  }
   Serial.println("Ready. WebSocket on port 81.");
 }
 
 void loop() {
   http.handleClient();
   ws.loop();
-  readLines(PlatformSerial, platformLine, parsePlatformLine);
-  readLines(MotorSerial, motorLine, parseMotorLine);
+  if (SIMULATE) {
+    simLoop();
+  } else {
+    readLines(PlatformSerial, platformLine, parsePlatformLine);
+    readLines(MotorSerial, motorLine, parseMotorLine);
+  }
 
   unsigned long now = millis();
 

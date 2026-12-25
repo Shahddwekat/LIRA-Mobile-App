@@ -86,8 +86,9 @@ class CameraRepository {
 
   Future<void> _connect() async {
     if (_disposed) return;
+    WebSocketChannel? ch;
     try {
-      final ch = WebSocketChannel.connect(Uri.parse(url));
+      ch = WebSocketChannel.connect(Uri.parse(url));
       await ch.ready.timeout(const Duration(seconds: 3));
       if (_disposed) {
         ch.sink.close();
@@ -107,6 +108,9 @@ class CameraRepository {
       );
       _ping = Timer.periodic(const Duration(seconds: 2), (_) => _send({'cmd': 'ping'}));
     } catch (_) {
+      try {
+        ch?.sink.close();
+      } catch (_) {}
       _closed();
     }
   }
@@ -114,6 +118,9 @@ class CameraRepository {
   void _closed() {
     _ping?.cancel();
     _sub?.cancel();
+    try {
+      _channel?.sink.close();
+    } catch (_) {}
     _channel = null;
     if (_disposed) return;
     _emit(const CameraStatus());

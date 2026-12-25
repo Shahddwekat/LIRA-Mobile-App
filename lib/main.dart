@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -18,6 +19,13 @@ Future<void> main() async {
   Object? firebaseError;
   try {
     await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+    // Keep data on this device, so the app also works on the station's own Wi-Fi
+    // (no internet): patients load from the cache and saved sessions upload later.
+    try {
+      FirebaseFirestore.instance.settings = const Settings(persistenceEnabled: true);
+    } catch (_) {
+      // e.g. a second browser tab: the app still works, just without the offline cache
+    }
   } catch (e) {
     firebaseError = e;
   }

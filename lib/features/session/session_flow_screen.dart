@@ -143,12 +143,10 @@ class _SessionFlowScreenState extends ConsumerState<SessionFlowScreen> {
       _repo.saveMotorPlan(p.id, _plan).ignore();
     }
     // Live status for the patient's phone (and their stop button).
-    try {
-      await _repo.startLive(p.id, {'running': true, 'angleDeg': 0, 'reps': 0, 'targetReps': _plan.reps});
-      _liveOpen = true;
-    } catch (_) {
-      // no internet: the session still runs, only the patient's stop button won't work
-    }
+    // Don't wait for Firebase here: on the station's own Wi-Fi there is no internet,
+    // and the motor must start anyway (only the patient's stop button needs internet).
+    _repo.startLive(p.id, {'running': true, 'angleDeg': 0, 'reps': 0, 'targetReps': _plan.reps}).ignore();
+    _liveOpen = true;
     await ctrl.start(SessionConfig(
       romMinDeg: _plan.minDeg.toDouble(),
       romMaxDeg: _plan.maxDeg.toDouble(),
@@ -256,10 +254,10 @@ class _SessionFlowScreenState extends ConsumerState<SessionFlowScreen> {
     final s = S.of(context);
     setState(() => _saving = true);
     try {
-      await ref.read(patientRepositoryProvider).addSession(p.id, _buildRecord());
+      final uploaded = await ref.read(patientRepositoryProvider).addSession(p.id, _buildRecord());
       _saved = true;
       if (!mounted) return;
-      showSnack(context, s.sessionSaved);
+      showSnack(context, uploaded ? s.sessionSaved : s.sessionSavedOffline);
       Navigator.pop(context);
     } catch (e) {
       if (mounted) showSnack(context, '${s.sessionNotSaved}: ${s.error(e)}', error: true);

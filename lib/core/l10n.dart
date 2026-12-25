@@ -475,6 +475,8 @@ class S {
   String get maxOffTarget => tr('أكبر ابتعاد عن الهدف', 'Biggest miss');
   String get challengeCompleted => tr('التحدي: نجح', 'Challenge: completed');
   String get sessionSaved => tr('تم حفظ الجلسة', 'Session saved');
+  String get sessionSavedOffline => tr('حُفظت الجلسة على هذا الجهاز، وستُرفع عند الاتصال بالإنترنت.',
+      'Session saved on this device. It will upload when there is internet.');
   String get sessionNotSaved => tr('لم تُحفظ الجلسة', "Session wasn't saved");
   String get close => tr('إغلاق', 'Close');
   String get leaveSessionQ => tr('إنهاء الجلسة والخروج؟', 'End the session and leave?');

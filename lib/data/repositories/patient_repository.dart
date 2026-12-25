@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../models/patient.dart';
@@ -70,11 +72,23 @@ class PatientRepository {
       });
 
   /// Saves a finished session's summary under patients/{id}/sessions.
-  Future<void> addSession(String patientId, Map<String, dynamic> summary) =>
-      _patients.doc(patientId).collection('sessions').add({
-        ...summary,
-        'createdAt': FieldValue.serverTimestamp(),
-      });
+  /// Saves a session. Works offline too: the write is kept on this device and
+  /// uploaded by Firebase when there is internet again.
+  /// Returns true if Firebase confirmed it within a few seconds, false if it is
+  /// waiting to upload.
+  Future<bool> addSession(String patientId, Map<String, dynamic> summary) async {
+    final write = _patients.doc(patientId).collection('sessions').doc().set({
+      ...summary,
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+    try {
+      await write.timeout(const Duration(seconds: 4));
+      return true;
+    } on TimeoutException {
+      write.ignore(); // still pending: it uploads by itself later
+      return false;
+    }
+  }
 
   /// Session summaries of a patient, newest first.
   Stream<List<Map<String, dynamic>>> watchSessions(String patientId) => _patients
